@@ -470,7 +470,7 @@ describe('agent enquêteur', () => {
   };
   const report = (quote: string) => ({
     tool: 'submit_report',
-    input: { verdict: 'misleading', statements: [{ text: 'Mauvais port.', proofs: [{ step: 1, quote }], absent: [] }] },
+    input: { statements: [{ text: 'Mauvais port.', relation: 'contradicts', proofs: [{ step: 1, quote }], absent: [] }] },
   });
 
   it('lit la session, rend un rapport prouvé et laisse une trace', async () => {
