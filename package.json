@@ -26,6 +26,7 @@
     "bench": "node scripts/analyzer.mjs -m bench",
     "test:analyzer": "node scripts/analyzer.mjs -m pytest -q",
     "test": "node --test \"sensors/**/*.test.mjs\" && npm run test -w api && npm run test -w web",
+    "test:e2e": "node scripts/e2e.mjs",
     "test:integration": "node scripts/test-integration.mjs"
   },
   "allowScripts": {

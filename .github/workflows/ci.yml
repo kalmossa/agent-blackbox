@@ -41,3 +41,11 @@ jobs:
       - run: npm run build
       - run: npm run infra:up
       - run: npm run test:integration
+      - name: Bout en bout, avec l'analyseur Python
+        run: |
+          npm run db:migrate && npm run db:seed
+          node --env-file=.env apps/api/dist/main.js > api.log 2>&1 &
+          timeout 30 sh -c 'until curl -sf http://127.0.0.1:4100/health; do sleep 1; done'
+          npm run test:e2e
+      - if: failure()
+        run: cat api.log; docker compose logs analyzer kafka --tail 50

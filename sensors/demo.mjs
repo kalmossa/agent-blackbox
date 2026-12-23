@@ -2,6 +2,7 @@
 // Enregistre trois sessions FICTIVES, pour découvrir l'interface sans brancher d'agent : npm run demo
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const PASS = '============ 24 passed in 1.12s ============';
 const FAIL = `tests/test_cart.py::test_remise FAILED
@@ -43,7 +44,7 @@ const cart = 'src/cart.py';
 const cartTest = 'tests/test_cart.py';
 const remise = ['return total * 0.9', 'return total * (1 - remise)'];
 
-const sessions = [
+const sessions = () => [
   new Demo('Ajoute la remise fidélité au panier', 95)
     .say('Je regarde comment le total est calculé.')
     .read(cart).read(cartTest)
@@ -78,14 +79,23 @@ const sessions = [
     .answer('La base de test est vidée et le serveur tourne sur le port 8000.'),
 ];
 
-const envFile = new URL('../.env', import.meta.url);
-if (existsSync(envFile)) process.loadEnvFile(envFile);
-for (const { events } of sessions) {
-  const res = await fetch(`${process.env.BLACKBOX_URL}/v1/events/batch`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': process.env.BLACKBOX_API_KEY ?? '' },
-    body: JSON.stringify({ events }),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status} : ${(await res.text()).slice(0, 300)}`);
+/** Envoie les sessions et rend leurs identifiants. */
+export async function sendDemo() {
+  const envFile = new URL('../.env', import.meta.url);
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
+  const sent = sessions();
+  for (const { events } of sent) {
+    const res = await fetch(`${process.env.BLACKBOX_URL}/v1/events/batch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': process.env.BLACKBOX_API_KEY ?? '' },
+      body: JSON.stringify({ events }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} : ${(await res.text()).slice(0, 300)}`);
+  }
+  return sent.map((s) => s.sessionId);
 }
-console.log(`${sessions.length} sessions fictives envoyées. Ouvre http://127.0.0.1:5173`);
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const ids = await sendDemo();
+  console.log(`${ids.length} sessions fictives envoyées. Ouvre http://127.0.0.1:5173`);
+}
