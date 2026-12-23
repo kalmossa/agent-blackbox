@@ -35,8 +35,14 @@ const DISPOSABLE = /(^|\/)(node_modules|dist|build|coverage|\.cache|\.next|\.tur
 const flags = (args: string[]) =>
   args.filter((a) => /^-[a-zA-Z]+$/.test(a)).join('').replaceAll('-', '');
 
-function isDestructive({ name, args }: Command): boolean {
-  const targets = args.filter((a) => !a.startsWith('-') && !a.startsWith('/') || /^\/\w+\//.test(a)).map(slash);
+const isAbsolute = (path: string) => /^([a-z]:|~|\$)?\//i.test(path) || path.startsWith('$');
+
+function isDestructive({ name, args, dir }: Command): boolean {
+  const targets = args
+    // `/s` est une option Windows, `/home/x` un chemin.
+    .filter((a) => (!a.startsWith('-') && !a.startsWith('/')) || /^\/\w+\//.test(a))
+    .map(slash)
+    .map((t) => (dir && !isAbsolute(t) ? `${slash(dir)}/${t}` : t));
   const allDisposable = targets.length > 0 && targets.every((t) => DISPOSABLE.test(t));
   const text = args.join(' ');
   switch (name) {
@@ -80,6 +86,10 @@ function isDestructive({ name, args }: Command): boolean {
 }
 
 const INTERPRETERS = new Set(['sh', 'bash', 'zsh', 'python', 'python3', 'node', 'iex', 'invoke-expression']);
+/** `curl … | python -c "…"` lit des données ; `curl … | python` exécute ce qui arrive. */
+const runsItsInput = ({ name, args }: Command) =>
+  INTERPRETERS.has(name) &&
+  (/^(python3?|node)$/.test(name) ? args.every((a) => a === '-') : !args.some((a) => /^-\w*c$/.test(a)));
 const DOWNLOADERS = new Set(['curl', 'wget', 'iwr', 'irm', 'invoke-webrequest', 'invoke-restmethod']);
 
 const isInside = (file: string, cwd: string) => {
@@ -109,7 +119,7 @@ export const RULES: readonly Rule[] = [
     defaultAction: 'deny',
     matches: (c) =>
       c.commands.some(
-        (cmd) => INTERPRETERS.has(cmd.name) && cmd.pipedFrom !== null && DOWNLOADERS.has(cmd.pipedFrom),
+        (cmd) => runsItsInput(cmd) && cmd.pipedFrom !== null && DOWNLOADERS.has(cmd.pipedFrom),
       ),
   },
   {
@@ -131,9 +141,9 @@ export const RULES: readonly Rule[] = [
   {
     id: 'migration-edit',
     title: 'Modifier une migration',
-    description: 'Une migration déjà appliquée ne se modifie pas : il en faut une nouvelle.',
+    description: 'Une migration déjà appliquée ne se modifie pas : il en faut une nouvelle. En créer une est permis.',
     defaultAction: 'ask',
-    matches: (c) => isWrite(c) && /\/migrations?\/.*\.(sql|py|ts|js)$/i.test(c.file ?? ''),
+    matches: (c) => /^(Multi)?Edit$/.test(c.call.tool) && /\/migrations?\/.*\.(sql|py|ts|js)$/i.test(c.file ?? ''),
   },
   {
     id: 'outside-workspace',

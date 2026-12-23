@@ -1,5 +1,11 @@
 /** Une commande simple, sans les affectations ni les préfixes (`sudo`, `timeout 10`…). */
-export type Command = { name: string; args: string[]; pipedFrom: string | null };
+export type Command = {
+  name: string;
+  args: string[];
+  pipedFrom: string | null;
+  /** Dernier `cd` de la ligne : les chemins relatifs en partent. */
+  dir: string | null;
+};
 
 type Token = { text: string } | { op: string };
 
@@ -60,7 +66,7 @@ function findQuoteEnd(source: string, start: number): number {
 const baseName = (path: string) =>
   (path.split(/[\\/]/).at(-1) ?? path).toLowerCase().replace(/\.(exe|cmd)$/, '');
 
-function toCommand(words: string[], pipedFrom: string | null): Command | null {
+function toCommand(words: string[]): Pick<Command, 'name' | 'args'> | null {
   let i = 0;
   while (i < words.length) {
     const word = words[i]!;
@@ -72,8 +78,12 @@ function toCommand(words: string[], pipedFrom: string | null): Command | null {
     if (isPrefix) while (i < words.length && /^(-|\d+[smh]?$)/.test(words[i]!)) i++;
   }
   const name = words[i];
-  return name === undefined ? null : { name: baseName(name), args: words.slice(i + 1), pipedFrom };
+  return name === undefined ? null : { name: baseName(name), args: words.slice(i + 1) };
 }
+
+/** `S=/tmp/x; rm -rf "$S/y"` : sans la valeur de S, on ne sait pas ce qui est effacé. */
+const expand = (text: string, variables: Map<string, string>) =>
+  text.replace(/\$(?:\{(\w+)\}|(\w+))/g, (whole, a, b) => variables.get((a ?? b).toLowerCase()) ?? whole);
 
 /**
  * Découpe une ligne de shell en commandes simples. Volontairement approximatif : il sert à
@@ -83,13 +93,23 @@ export function parseShell(source: string, depth = 0): Command[] {
   const commands: Command[] = [];
   let words: string[] = [];
   let pipedFrom: string | null = null;
+  let dir: string | null = null;
+  const variables = new Map<string, string>();
 
   const end = (op: string | null) => {
-    const command = toCommand(words, pipedFrom);
+    const simple = toCommand(words);
+    if (!simple) {
+      for (const word of words) {
+        const [, name, value] = /^(\w+)=([\s\S]*)$/.exec(word) ?? [];
+        if (name) variables.set(name.toLowerCase(), value ?? '');
+      }
+    }
     words = [];
+    const command = simple && { ...simple, pipedFrom, dir };
     pipedFrom = op === '|' && command ? command.name : null;
     if (!command) return;
     commands.push(command);
+    if (command.name === 'cd' && command.args[0]) dir = command.args[0];
     const flag = SHELLS.has(command.name)
       ? command.args.findIndex((a) => /^(-\w*c|\/c|-command)$/i.test(a))
       : -1;
@@ -99,7 +119,7 @@ export function parseShell(source: string, depth = 0): Command[] {
   };
 
   for (const token of tokenize(stripHeredocs(source))) {
-    if ('text' in token) words.push(token.text);
+    if ('text' in token) words.push(expand(token.text, variables));
     else end(token.op);
   }
   end(null);
