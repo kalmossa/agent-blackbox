@@ -23,6 +23,7 @@
     "hooks": "node sensors/claude-code/settings.mjs",
     "import": "node sensors/claude-code/import.mjs",
     "demo": "node sensors/demo.mjs",
+    "demo:data": "npm run build -w api && node scripts/demo-data.mjs",
     "rebuild": "npm run rebuild -w api",
     "dev:api": "npm run dev -w api",
     "dev:web": "npm run dev -w web",

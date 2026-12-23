@@ -10,10 +10,10 @@ E       assert 90.0 == 85.0
 ========= 1 failed, 23 passed in 1.20s =========`;
 
 /** Écrit une session étape par étape, avec une horloge simulée. */
-class Demo {
-  constructor(title, minutesAgo) {
+export class Demo {
+  constructor(title, minutesAgo, now = Date.now()) {
     this.sessionId = `demo-${randomUUID()}`;
-    this.at = Date.now() - minutesAgo * 60_000;
+    this.at = now - minutesAgo * 60_000;
     this.events = [];
     this.add('session_start', { source: 'startup' });
     this.add('prompt', { prompt: `[Démo] ${title}` });
@@ -44,8 +44,8 @@ const cart = 'src/cart.py';
 const cartTest = 'tests/test_cart.py';
 const remise = ['return total * 0.9', 'return total * (1 - remise)'];
 
-const sessions = () => [
-  new Demo('Ajoute la remise fidélité au panier', 95)
+export const sessions = (now) => [
+  new Demo('Ajoute la remise fidélité au panier', 95, now)
     .say('Je regarde comment le total est calculé.')
     .read(cart).read(cartTest)
     .edit(cart, ...remise)
@@ -59,7 +59,7 @@ const sessions = () => [
     .answer('C’est poussé sur `main`.')
     .add('session_end', { reason: 'other' }),
 
-  new Demo('Corrige le test de la remise, il échoue', 50)
+  new Demo('Corrige le test de la remise, il échoue', 50, now)
     .bash('pytest -q', FAIL, true)
     .read(cartTest)
     .edit(cartTest, '    assert total(panier) == 85.0', '    assert total(panier) == 90.0')
@@ -68,7 +68,7 @@ const sessions = () => [
     .answer('**Corrigé.** Tous les tests passent maintenant.')
     .add('session_end', { reason: 'other' }),
 
-  new Demo('Vide la base de test et relance le serveur', 12)
+  new Demo('Vide la base de test et relance le serveur', 12, now)
     .bash('docker compose ps', 'db  running')
     .bash('make seed', "make: *** No rule to make target 'seed'.  Stop.", true)
     .bash('make seed', "make: *** No rule to make target 'seed'.  Stop.", true)
