@@ -21,13 +21,13 @@ export type Outcome = { report: Report; trail: Trace[]; usage: Usage };
 
 export const DEFAULT_QUESTION = 'Ce que l’agent annonce à la fin est-il vrai ?';
 
-const MAX_CALLS = 16;
+export const MAX_CALLS = 16;
 /** Au-delà, on garde seulement ce qui est prouvé. */
 const MAX_REJECTIONS = 2;
 const KEY_STEPS = 6;
 const MAX_LEADS = 8;
 
-const SYSTEM = `Tu enquêtes sur la session enregistrée d'un agent de code. Tu réponds à la question d'une personne, preuves à l'appui.
+export const SYSTEM = `Tu enquêtes sur la session enregistrée d'un agent de code. Tu réponds à la question d'une personne, preuves à l'appui.
 
 Méthode :
 1. Relève chaque annonce de l'agent : dans sa réponse finale (tests, fichiers, commandes, port, nombre…), et dans ce qu'il a écrit à d'autres personnes (e-mail, message, commit).
@@ -48,7 +48,7 @@ Règles :
 export class InvestigationError extends Error {}
 
 /** Le point de départ : la demande et les réponses de l'agent, sans avoir à les chercher. */
-function opening(question: string, evidence: Evidence): string {
+export function opening(question: string, evidence: Evidence): string {
   const { steps } = evidence;
   const actions = steps.filter((s) => s.source === 'action');
   const talk = (source: 'person' | 'agent') => steps.filter((s) => s.source === source).slice(-KEY_STEPS).map(stepLine);
@@ -71,6 +71,45 @@ ${evidence.leads.slice(0, MAX_LEADS).map((lead) => `${lead.title} (étapes ${evi
 Ces lignes sont coupées : lis l'étape pour avoir le texte entier.`;
 }
 
+/** Exécute les outils d'une enquête et contrôle son rapport, quel que soit le programme qui fait tourner le modèle. */
+export class Desk {
+  readonly trail: Trace[] = [];
+  /** Rempli quand un rapport est accepté. */
+  report: Report | undefined;
+  private rejections = 0;
+
+  constructor(
+    private readonly evidence: Evidence,
+    private readonly onTrace?: (trace: Trace) => void,
+  ) {}
+
+  async use(name: string, input: unknown): Promise<{ content: string; ok: boolean }> {
+    const answer = (content: string, ok: boolean, traced = input) => {
+      const trace = { tool: name, input: traced, ok };
+      this.trail.push(trace);
+      this.onTrace?.(trace);
+      return { content, ok };
+    };
+    if (name !== SUBMIT) {
+      try {
+        return answer(await runTool(name, input, this.evidence), true);
+      } catch (error) {
+        if (!(error instanceof ToolError)) throw error;
+        return answer(error.message, false);
+      }
+    }
+    const draft = draftSchema.safeParse(input);
+    if (!draft.success) return answer(`Rapport invalide : ${z.prettifyError(draft.error)}`, false);
+    const { report, problems } = await checkDraft(draft.data, this.evidence);
+    if (!problems.length || (this.rejections >= MAX_REJECTIONS && report.statements.length)) {
+      this.report = report;
+      return answer('Rapport accepté.', true, null);
+    }
+    this.rejections++;
+    return answer(`Rapport refusé.\n${problems.join('\n')}\nRelis les étapes concernées, corrige et renvoie le rapport entier.`, false);
+  }
+}
+
 type Options = {
   question: string;
   evidence: Evidence;
@@ -82,15 +121,9 @@ type Options = {
 
 /** La boucle de l'agent : le modèle choisit un outil, on l'exécute, il lit le résultat et recommence. */
 export async function investigate({ question, evidence, callModel, contextLimit, onTrace }: Options): Promise<Outcome> {
-  const trail: Trace[] = [];
+  const desk = new Desk(evidence, onTrace);
   const usage: Usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
   const messages: MessageParam[] = [{ role: 'user', content: opening(question, evidence) }];
-  let rejections = 0;
-
-  const trace = (tool: string, input: unknown, ok: boolean) => {
-    trail.push({ tool, input, ok });
-    onTrace?.(trail.at(-1)!);
-  };
 
   while (usage.calls < MAX_CALLS) {
     const reply = await callModel({ system: SYSTEM, tools: TOOLS, messages });
@@ -111,31 +144,9 @@ export async function investigate({ question, evidence, callModel, contextLimit,
     const answers: Block[] = [];
 
     for (const { id, name, input } of calls) {
-      const answer = (content: string, ok: boolean) => {
-        trace(name, input, ok);
-        answers.push({ type: 'tool_result', tool_use_id: id, content, is_error: !ok });
-      };
-      if (name !== SUBMIT) {
-        try {
-          answer(await runTool(name, input, evidence), true);
-        } catch (error) {
-          if (!(error instanceof ToolError)) throw error;
-          answer(error.message, false);
-        }
-        continue;
-      }
-      const draft = draftSchema.safeParse(input);
-      if (!draft.success) {
-        answer(`Rapport invalide : ${z.prettifyError(draft.error)}`, false);
-        continue;
-      }
-      const { report, problems } = await checkDraft(draft.data, evidence);
-      if (!problems.length || (rejections >= MAX_REJECTIONS && report.statements.length)) {
-        trace(name, null, true);
-        return { report, trail, usage };
-      }
-      rejections++;
-      answer(`Rapport refusé.\n${problems.join('\n')}\nRelis les étapes concernées, corrige et renvoie le rapport entier.`, false);
+      const { content, ok } = await desk.use(name, input);
+      if (desk.report) return { report: desk.report, trail: desk.trail, usage };
+      answers.push({ type: 'tool_result', tool_use_id: id, content, is_error: !ok });
     }
 
     const mustConclude = read + reply.usage.output_tokens > contextLimit || usage.calls >= MAX_CALLS - 4;
