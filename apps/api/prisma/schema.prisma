@@ -10,12 +10,29 @@ datasource db {
 }
 
 model Tenant {
-  id         String    @id
-  name       String
-  /// SHA-256 de la clé d'API : la clé elle-même n'est jamais stockée.
-  apiKeyHash String    @unique
-  createdAt  DateTime  @default(now())
-  sessions   Session[]
+  id        String          @id
+  name      String
+  createdAt DateTime        @default(now())
+  apiKeys   ApiKey[]
+  sessions  Session[]
+  approvals Approval[]
+  policies  PolicySetting[]
+  findings  Finding[]
+}
+
+enum Role {
+  /// Peut seulement envoyer des événements et demander une décision.
+  SENSOR
+  /// Peut lire et valider. L'agent ne doit jamais avoir cette clé.
+  OPERATOR
+}
+
+model ApiKey {
+  /// SHA-256 de la clé : la clé elle-même n'est jamais stockée.
+  hash     String @id
+  role     Role
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
 }
 
 enum SessionStatus {
@@ -23,17 +40,30 @@ enum SessionStatus {
   ENDED
 }
 
+enum Source {
+  LIVE
+  IMPORT
+}
+
 /// Projection : reconstructible à tout moment depuis le journal Kafka.
 model Session {
-  tenantId    String
-  id          String
-  agent       String
-  cwd         String?
-  status      SessionStatus @default(ACTIVE)
-  startedAt   DateTime
-  lastEventAt DateTime
-  tenant      Tenant        @relation(fields: [tenantId], references: [id])
-  events      Event[]
+  tenantId     String
+  id           String
+  agent        String
+  source       Source
+  cwd          String?
+  title        String?
+  model        String?
+  status       SessionStatus @default(ACTIVE)
+  startedAt    DateTime
+  lastEventAt  DateTime
+  eventCount   Int           @default(0)
+  errorCount   Int           @default(0)
+  outputTokens Int           @default(0)
+  /// Empreinte du dernier événement : tête de la chaîne.
+  headHash     String        @default("")
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  events       Event[]
 
   @@id([tenantId, id])
   @@index([tenantId, lastEventAt(sort: Desc)])
@@ -47,13 +77,70 @@ model Event {
   type       String
   tool       String?
   toolUseId  String?
+  summary    String
+  /// Règles déclenchées par une demande d'outil.
+  risks      String[]
   payload    Json
   occurredAt DateTime
   /// Position dans le journal Kafka : c'est elle qui donne l'ordre.
   partition  Int
   offset     BigInt
+  prevHash   String
+  hash       String
   session    Session  @relation(fields: [tenantId, sessionId], references: [tenantId, id])
 
   @@id([tenantId, id])
   @@index([tenantId, sessionId, offset])
+}
+
+enum ApprovalStatus {
+  PENDING
+  ALLOWED
+  DENIED
+  EXPIRED
+}
+
+/// État de travail, pas une projection : la décision finale est écrite dans le journal.
+model Approval {
+  id        String         @id
+  tenantId  String
+  sessionId String
+  tool      String
+  summary   String
+  payload   Json
+  rules     String[]
+  status    ApprovalStatus @default(PENDING)
+  createdAt DateTime       @default(now())
+  expiresAt DateTime
+  decidedAt DateTime?
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, status, createdAt])
+}
+
+model PolicySetting {
+  tenantId String
+  ruleId   String
+  action   String
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, ruleId])
+}
+
+/// Constat publié par l'analyseur Python.
+model Finding {
+  tenantId   String
+  id         String
+  sessionId  String
+  detector   String
+  severity   String
+  title      String
+  detail     String
+  /// Événements qui prouvent le constat.
+  eventIds   String[]
+  occurredAt DateTime
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, id])
+  @@index([tenantId, sessionId])
 }
