@@ -9,9 +9,12 @@ import { EventsController } from './events/events.controller.js';
 import { IngestService } from './events/ingest.service.js';
 import { FindingStore } from './findings/finding.store.js';
 import { HealthController } from './health.controller.js';
+import { EvidenceService } from './investigation/evidence.service.js';
 import { InvestigationService } from './investigation/investigation.service.js';
 import { InvestigationsController } from './investigation/investigations.controller.js';
 import { Journal } from './journal/journal.js';
+import { McpController } from './mcp/mcp.controller.js';
+import { BlackboxMcp } from './mcp/mcp.server.js';
 import { PoliciesController } from './policies/policies.controller.js';
 import { PolicyService } from './policies/policy.service.js';
 import { PrismaService } from './prisma.service.js';
@@ -28,6 +31,7 @@ import { Live } from './stream/live.js';
     PoliciesController,
     SessionsController,
     InvestigationsController,
+    McpController,
     HealthController,
   ],
   providers: [
@@ -43,7 +47,9 @@ import { Live } from './stream/live.js';
     Projector,
     FindingStore,
     ProjectionWorker,
+    EvidenceService,
     InvestigationService,
+    BlackboxMcp,
   ],
 })
 export class AppModule {}

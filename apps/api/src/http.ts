@@ -33,7 +33,7 @@ export function configureHttp(app: NestExpressApplication, config: Pick<Config, 
     // Une fois venu en HTTPS, le navigateur n'accepte plus que HTTPS pendant un an.
     if (config.COOKIE_SECURE) res.set('strict-transport-security', 'max-age=31536000');
     // Les sessions sont privées : le navigateur n'en garde pas de copie sur le disque.
-    if (req.path.startsWith('/v1/')) res.set('cache-control', 'no-store');
+    if (req.path.startsWith('/v1/') || req.path === '/mcp') res.set('cache-control', 'no-store');
     next();
   });
   app.useBodyParser('json', { limit: '5mb' });

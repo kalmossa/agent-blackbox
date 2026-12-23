@@ -10,5 +10,6 @@ export const metrics = {
   /** Temps pendant lequel un agent a attendu une personne. */
   approvalWait: (ms: number) => tracer.dogstatsd.distribution('blackbox.approval.wait_ms', ms),
   finding: (detector: string) => tracer.dogstatsd.increment('blackbox.findings', 1, { detector }),
+  mcp: (tool: string) => tracer.dogstatsd.increment('blackbox.mcp.calls', 1, { tool }),
   investigation: (status: string) => tracer.dogstatsd.increment('blackbox.investigations', 1, { status }),
 };
