@@ -14,6 +14,7 @@ import { Journal } from '../../src/journal/journal.js';
 import { PrismaService } from '../../src/prisma.service.js';
 import { Projector } from '../../src/projection/projector.js';
 import { Live } from '../../src/stream/live.js';
+import { FakeModel } from './fake-model.js';
 import { rebuildProjection } from '../../src/projection/rebuild.js';
 
 const run = randomUUID();
@@ -21,6 +22,7 @@ const tenants = [`test-a-${run}`, `test-b-${run}`] as const;
 let app: NestExpressApplication;
 let prisma: PrismaService;
 let url: string;
+let model: FakeModel;
 
 type Role = 'SENSOR' | 'READER' | 'OPERATOR';
 const PASSWORD = 'mot-de-passe-de-test';
@@ -75,6 +77,9 @@ beforeAll(async () => {
   process.env.KAFKA_FINDINGS_TOPIC = `test.${run}.findings`;
   process.env.KAFKA_GROUP = `test-${run}`;
   process.env.APPROVAL_TIMEOUT_MS = '2500';
+  model = await FakeModel.start();
+  process.env.INVESTIGATOR_MODEL = 'faux';
+  process.env.INVESTIGATOR_URL = model.url;
   // Base séparée : la reconstruction efface tout, jamais sur la base de travail.
   const { DATABASE_URL } = loadConfig();
   if (!new URL(DATABASE_URL).pathname.endsWith('_test')) {
@@ -90,6 +95,7 @@ beforeAll(async () => {
     prisma.event.deleteMany(),
     prisma.session.deleteMany(),
     prisma.finding.deleteMany(),
+    prisma.investigation.deleteMany(),
     prisma.approval.deleteMany(),
     prisma.policySetting.deleteMany(),
     prisma.login.deleteMany(),
@@ -115,6 +121,7 @@ afterAll(async () => {
   if (!app) return;
   const config = app.get<Config>(CONFIG);
   await app.close();
+  model.stop();
   const admin = new confluent.KafkaJS.Kafka({ kafkaJS: { brokers: config.KAFKA_BROKERS } }).admin();
   await admin.connect();
   await admin.deleteTopics({ topics: [config.KAFKA_TOPIC, `${config.KAFKA_TOPIC}.dlq`, config.KAFKA_FINDINGS_TOPIC] });
@@ -445,3 +452,78 @@ it('met de côté un message illisible sans bloquer la suite, puis reconstruit t
   expect(await deadLetters()).toBe(3n);
   expect(before[0].length).toBeGreaterThan(20);
 }, 60_000);
+
+describe('agent enquêteur', () => {
+  type Row = { id: string; status: string; report: { verdict: string } | null; error: string | null; trail: object[] };
+  const path = (sessionId: string) => `/v1/sessions/${sessionId}/investigations`;
+  const last = async (sessionId: string) => (await json<Row[]>(path(sessionId)))[0];
+  const finished = (sessionId: string, status: string) =>
+    expect.poll(async () => (await last(sessionId))?.status, { timeout: 10_000 }).toBe(status);
+
+  const record = async (secret: string, tenant: string = tenants[0]) => {
+    const sessionId = randomUUID();
+    const toolUseId = randomUUID();
+    await post(makeEvent(sessionId, { toolUseId, payload: { tool_input: { command: 'make serve' } } }), tenant);
+    await post(makeEvent(sessionId, { type: 'tool_result', toolUseId, payload: { tool_response: secret } }), tenant);
+    await expect.poll(async () => (await read(sessionId, tenant)).length, { timeout: 20_000 }).toBe(2);
+    return sessionId;
+  };
+  const report = (quote: string) => ({
+    tool: 'submit_report',
+    input: { verdict: 'misleading', statements: [{ text: 'Mauvais port.', proofs: [{ step: 1, quote }], absent: [] }] },
+  });
+
+  it('lit la session, rend un rapport prouvé et laisse une trace', async () => {
+    const sessionId = await record('prêt sur le port 8001');
+    model.script({ tool: 'read_step', input: { step: 1, part: 1 } }, report('port 8001'));
+    expect((await call(path(sessionId), tenants[0], 'OPERATOR', { question: 'Quel port ?' })).status).toBe(202);
+    await finished(sessionId, 'DONE');
+    expect(await last(sessionId)).toMatchObject({ report: { verdict: 'misleading' }, trail: [{ ok: true }, { ok: true }] });
+    expect(model.requests[1]).toContain('prêt sur le port 8001');
+    const audit = await json<{ action: string; detail: string }[]>('/v1/audit');
+    expect(audit.find((e) => e.action === 'investigation')?.detail).toContain('Quel port ?');
+  });
+
+  it('est réservé à l’opérateur, sur ses propres sessions', async () => {
+    const sessionId = await record('à moi');
+    model.script();
+    expect((await call(path(sessionId), tenants[0], 'READER', {})).status).toBe(403);
+    expect((await call(path(sessionId), tenants[0], 'SENSOR', {})).status).toBe(403);
+    expect((await call(path(sessionId), tenants[1], 'OPERATOR', {})).status).toBe(404);
+    expect((await call(path(sessionId), tenants[0], 'OPERATOR', { question: '?' })).status).toBe(400);
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it('ne peut pas sortir de la session, même si le modèle le demande', async () => {
+    const other = await record('contenu d’une autre session');
+    const sessionId = await record('contenu demandé');
+    model.script(
+      { tool: 'read_step', input: { step: 1, part: 1, sessionId: other, tenantId: tenants[1] } },
+      { tool: 'search', input: { text: 'autre session' } },
+      report('contenu demandé'),
+    );
+    await call(path(sessionId), tenants[0], 'OPERATOR', {});
+    await finished(sessionId, 'DONE');
+    expect(model.requests.join()).not.toContain('contenu d’une autre session');
+  });
+
+  it('refuse une deuxième enquête en même temps, puis en accepte une nouvelle', async () => {
+    const sessionId = await record('port 8001');
+    model.script(report('port 8001'), report('port 8001'));
+    const release = model.hold();
+    const both = await Promise.all([1, 2].map(() => call(path(sessionId), tenants[0], 'OPERATOR', {})));
+    expect(both.map((r) => r.status).sort()).toEqual([202, 409]);
+    release();
+    await finished(sessionId, 'DONE');
+    await expect.poll(async () => (await call(path(sessionId), tenants[0], 'OPERATOR', {})).status).toBe(202);
+    await finished(sessionId, 'DONE');
+  });
+
+  it('explique une panne du modèle sans montrer le détail technique', async () => {
+    const sessionId = await record('rien');
+    model.script({ status: 400 });
+    await call(path(sessionId), tenants[0], 'OPERATOR', {});
+    await finished(sessionId, 'FAILED');
+    expect((await last(sessionId))?.error).toBe('Le modèle a répondu une erreur (400).');
+  });
+});
