@@ -3,6 +3,8 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { NestFactory } from '@nestjs/core';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import confluent from '@confluentinc/kafka-javascript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
@@ -27,6 +29,7 @@ let model: FakeModel;
 type Role = 'SENSOR' | 'READER' | 'OPERATOR';
 const PASSWORD = 'mot-de-passe-de-test';
 const keyOf = (tenant: string) => `cle-${tenant}`;
+const mcpKeyOf = (tenant: string) => `cle-mcp-${tenant}`;
 const nameOf = (tenant: string, role: Role) => `${role}-${tenant}`.toLowerCase();
 const cookies = new Map<string, string>();
 
@@ -106,7 +109,10 @@ beforeAll(async () => {
   ]);
   await prisma.tenant.createMany({ data: tenants.map((id) => ({ id, name: id })) });
   await prisma.apiKey.createMany({
-    data: tenants.map((tenantId) => ({ tenantId, hash: hashToken(keyOf(tenantId)) })),
+    data: tenants.flatMap((tenantId) => [
+      { tenantId, hash: hashToken(keyOf(tenantId)) },
+      { tenantId, hash: hashToken(mcpKeyOf(tenantId)), access: 'MCP' as const, name: 'agent' },
+    ]),
   });
   for (const tenant of tenants) {
     for (const role of ['READER', 'OPERATOR'] as const) {
@@ -525,5 +531,87 @@ describe('agent enquêteur', () => {
     await call(path(sessionId), tenants[0], 'OPERATOR', {});
     await finished(sessionId, 'FAILED');
     expect((await last(sessionId))?.error).toBe('Le modèle a répondu une erreur (400).');
+  });
+});
+
+describe('serveur MCP', () => {
+  const connect = async (key: string) => {
+    const client = new Client({ name: 'test', version: '1' });
+    const transport = new StreamableHTTPClientTransport(new URL('/mcp', url), {
+      requestInit: { headers: { authorization: `Bearer ${key}` } },
+    });
+    await client.connect(transport);
+    return client;
+  };
+  const use = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+    const { content, isError } = await client.callTool({ name, arguments: args });
+    return { text: (content as { text: string }[])[0]!.text, isError: isError === true };
+  };
+  const record = async (output: string, tenant: string = tenants[0]) => {
+    const sessionId = randomUUID();
+    const toolUseId = randomUUID();
+    await post(makeEvent(sessionId, { toolUseId, payload: { tool_input: { command: 'make serve' } } }), tenant);
+    await post(makeEvent(sessionId, { type: 'tool_result', toolUseId, payload: { tool_response: output } }), tenant);
+    await expect.poll(async () => (await read(sessionId, tenant)).length, { timeout: 20_000 }).toBe(2);
+    return sessionId;
+  };
+
+  it('laisse un agent retrouver une session, la lire et y chercher', async () => {
+    const session = await record('prêt sur le port 8001');
+    const client = await connect(mcpKeyOf(tenants[0]));
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toEqual(['list_sessions', 'session_findings', 'list_steps', 'read_step', 'search']);
+    expect(tools.every((t) => t.annotations?.readOnlyHint)).toBe(true);
+    expect((await use(client, 'list_sessions')).text).toContain(session);
+    expect((await use(client, 'session_findings', { session })).text).toBe('Aucun constat des détecteurs.');
+    expect((await use(client, 'list_steps', { session })).text).toContain('1. Bash [réussi]');
+    expect((await use(client, 'read_step', { session, step: 1 })).text).toContain('prêt sur le port 8001');
+    expect((await use(client, 'search', { session, text: '8001' })).text).toContain('1 étape(s)');
+    await client.close();
+    const key = await prisma.apiKey.findUniqueOrThrow({ where: { hash: hashToken(mcpKeyOf(tenants[0])) } });
+    expect(key.lastUsedAt).not.toBeNull();
+  });
+
+  it('montre les constats, et filtre les sessions qui en ont', async () => {
+    const session = await record('échec');
+    const quiet = await record('rien');
+    const { id } = (await read(session))[0]!;
+    await prisma.finding.create({
+      data: {
+        id: randomUUID(), tenantId: tenants[0], sessionId: session, detector: 'essai', severity: 'WARNING',
+        title: 'Tests affaiblis', detail: 'À vérifier.', eventIds: [id], occurredAt: new Date(),
+      },
+    });
+    const client = await connect(mcpKeyOf(tenants[0]));
+    expect((await use(client, 'session_findings', { session })).text).toContain('Tests affaiblis (étapes 1) : À vérifier.');
+    const { text } = await use(client, 'list_sessions', { only_with_findings: true });
+    expect(text).toContain(session);
+    expect(text).not.toContain(quiet);
+    await client.close();
+  });
+
+  it('ne montre rien d’un autre tenant', async () => {
+    const other = await record('secret du voisin', tenants[1]);
+    const client = await connect(mcpKeyOf(tenants[0]));
+    expect((await use(client, 'list_sessions', { limit: 50 })).text).not.toContain(other);
+    for (const [name, args] of [['list_steps', {}], ['read_step', { step: 1 }], ['search', { text: 'secret' }], ['session_findings', {}]] as const) {
+      const answer = await use(client, name, { session: other, tenantId: tenants[1], ...args });
+      expect(answer).toEqual({ isError: true, text: 'Cette session n’existe pas : voir list_sessions.' });
+    }
+    await client.close();
+  });
+
+  it('sépare les clés : lire par MCP ne permet rien d’autre', async () => {
+    const status = async (path: string, headers: Record<string, string>, method = 'POST') =>
+      (await fetch(url + path, { method, headers: { 'content-type': 'application/json', ...headers }, ...(method === 'POST' && { body: '{}' }) })).status;
+    const bearer = { authorization: `Bearer ${mcpKeyOf(tenants[0])}` };
+    expect(await status('/mcp', {})).toBe(401);
+    expect(await status('/mcp', { authorization: 'Bearer inconnue' })).toBe(401);
+    expect(await status('/mcp', { 'x-api-key': keyOf(tenants[0]) })).toBe(403);
+    expect(await status('/mcp', identity(tenants[0], 'OPERATOR'))).toBe(403);
+    expect(await status('/v1/events', bearer)).toBe(403);
+    expect(await status('/v1/approvals/x', bearer)).toBe(403);
+    expect(await status('/v1/sessions', bearer, 'GET')).toBe(403);
+    expect(await status('/mcp', bearer, 'GET')).toBe(404);
   });
 });
