@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: blackbox
+resources: [../base, ingress.yaml]
+patches: [{ path: api.yaml }, { path: service.yaml }]
+# À remplacer par ton projet et ta version : voir docs/deploiement.md
+images:
+  - { name: blackbox-api, newName: europe-west9-docker.pkg.dev/MON-PROJET/blackbox/api, newTag: v1 }
+  - { name: blackbox-migrate, newName: europe-west9-docker.pkg.dev/MON-PROJET/blackbox/migrate, newTag: v1 }
+  - { name: blackbox-analyzer, newName: europe-west9-docker.pkg.dev/MON-PROJET/blackbox/analyzer, newTag: v1 }

@@ -1,0 +1,8 @@
+# Cluster jetable, utilisé par la CI : mêmes fichiers que GKE, images construites sur place.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../base]
+images:
+  - { name: blackbox-api, newTag: ci }
+  - { name: blackbox-migrate, newTag: ci }
+  - { name: blackbox-analyzer, newTag: ci }

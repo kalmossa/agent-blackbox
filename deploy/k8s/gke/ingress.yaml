@@ -1,0 +1,31 @@
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata: { name: blackbox }
+spec:
+  domains: [blackbox.example.com] # ton domaine
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata: { name: https-only }
+spec:
+  redirectToHttps: { enabled: true }
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata: { name: api }
+spec:
+  # Le direct garde une connexion ouverte, et un agent peut attendre 55 s : le défaut (30 s) couperait les deux.
+  timeoutSec: 3600
+  healthCheck: { type: HTTP, requestPath: /health, port: 4100 }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: blackbox
+  annotations:
+    kubernetes.io/ingress.class: gce
+    kubernetes.io/ingress.global-static-ip-name: blackbox
+    networking.gke.io/managed-certificates: blackbox
+    networking.gke.io/v1beta1.FrontendConfig: https-only
+spec:
+  defaultBackend: { service: { name: api, port: { number: 80 } } }

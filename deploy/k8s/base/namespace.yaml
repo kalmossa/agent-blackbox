@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: blackbox
+  labels:
+    # Kubernetes refuse tout conteneur qui demande plus que ces droits minimaux.
+    pod-security.kubernetes.io/enforce: restricted

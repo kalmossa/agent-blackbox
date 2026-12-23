@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api }
+spec:
+  template:
+    metadata:
+      labels:
+        tags.datadoghq.com/service: blackbox-api
+        tags.datadoghq.com/env: prod
+    spec:
+      containers:
+        - name: api
+          env:
+            - { name: COOKIE_SECURE, value: "true" }
+            - { name: REQUIRE_TOTP, value: "true" }
+            # L'équilibreur Google ajoute deux adresses : celle du client et la sienne.
+            - { name: TRUST_PROXY, value: "2" }
+            # Mettre « true » une fois l'agent Datadog installé dans le cluster.
+            - { name: DD_TRACE_ENABLED, value: "false" }
+            - { name: DD_AGENT_HOST, value: datadog.datadog.svc.cluster.local }
+            - { name: DD_SERVICE, value: blackbox-api }
+            - { name: DD_ENV, value: prod }
