@@ -59,7 +59,12 @@
       {#if operator}<a href="#/acces" aria-current={page === 'acces' ? 'page' : undefined}>Accès</a>{/if}
     </nav>
     <span class={['live', { on: store.connected }]}>{store.connected ? 'En direct' : 'Hors ligne'}</span>
-    <a class="account" href="#/compte" aria-current={page === 'compte' ? 'page' : undefined}>{store.user.name}</a>
+    <a class="account" href="#/compte" aria-current={page === 'compte' ? 'page' : undefined} aria-label={`Compte de ${store.user.name}`}>
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+        <circle cx="10" cy="6.5" r="3.5" fill="currentColor" /><path d="M3 18a7 7 0 0 1 14 0z" fill="currentColor" />
+      </svg>
+      <span>{store.user.name}</span>
+    </a>
   </header>
   {/if}
 
@@ -118,7 +123,8 @@
   .live { margin-left: auto; align-self: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .live::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--muted); }
   .live.on::before { background: var(--normal); border-color: var(--normal); }
-  .bar .account { display: block; align-self: center; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .account { flex: none; font-size: 13px; }
+  .account svg { display: none; }
   .account:hover, .account[aria-current] { text-decoration: underline; text-underline-offset: 4px; }
   .error { padding: 10px 16px; color: var(--alert); background: var(--panel); border-bottom: 1px solid var(--line); }
   .waiting { padding: 12px 16px 0; }
@@ -135,6 +141,10 @@
     .live::before { margin: 0; }
     .sessions { grid-template-columns: minmax(0, 1fr); }
     .sessions.opened > :global(aside), .sessions:not(.opened) > main { display: none; }
+  }
+  @media (max-width: 599px) {
+    .account svg { display: block; }
+    .account span { display: none; }
   }
   @media (max-width: 420px) { .logo { font-size: 0; gap: 0; } }
 </style>
