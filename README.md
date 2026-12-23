@@ -75,6 +75,7 @@ flowchart LR
   P -->|constats| D
   E --> F[(PostgreSQL<br/>via Prisma)]
   F --> G[Interface Svelte]
+  F -->|MCP, lecture seule| M[Autre agent]
   E -->|SSE| G
   G -->|réponse d'une personne| C
 ```
@@ -95,6 +96,7 @@ car d'autres programmes tournent sur cette machine, à commencer par l'agent sur
 | Identité | Écrire des événements | Lire | Répondre à l'agent, changer les règles |
 |---|---|---|---|
 | Capteur (clé d'API) | oui | non | non |
+| Agent extérieur (clé de lecture, MCP) | non | oui | non |
 | Lecteur (compte) | non | oui | non |
 | Opérateur (compte) | non | oui | oui |
 
@@ -203,6 +205,26 @@ Mesure du 23 décembre 2026 avec Qwen3.5 9B, sur un PC de bureau (carte graphiqu
   passage donnerait un score un peu différent.
 - Le score avec Claude n'a pas encore été mesuré.
 
+## Interroger la boîte noire depuis un autre agent (MCP)
+
+MCP est le standard qui permet à un agent d'utiliser des outils extérieurs. La boîte noire en est un serveur : tu peux
+demander à Claude Code « qu'est-ce que l'agent a cassé hier soir ? », et il va lire les enregistrements lui-même.
+
+```sh
+npm run key -- add mon-agent    # crée une clé de lecture, affichée une seule fois
+claude mcp add --transport http boite-noire http://127.0.0.1:4100/mcp --header "Authorization: Bearer <clé>"
+```
+
+| Outil | Rôle |
+|---|---|
+| `list_sessions` | Trouver une session, ou seulement celles qui ont des constats |
+| `session_findings` | Constats des détecteurs et dernier rapport de l'enquêteur |
+| `list_steps`, `read_step`, `search` | Lire et chercher, avec les mêmes outils que l'enquêteur |
+
+Tout est en lecture seule : aucun outil ne répond à une demande ni ne change une règle. **L'agent qui se connecte lit le
+contenu des sessions** : avec un modèle en ligne, ce contenu part donc chez son fournisseur. `npm run key -- list` montre la
+dernière utilisation de chaque clé, `npm run key -- remove <nom>` la coupe aussitôt.
+
 ## Pourquoi ces technologies ?
 
 - **Kafka** : un journal où l'on ajoute sans jamais modifier. Plusieurs programmes le lisent chacun à leur rythme.
@@ -212,6 +234,7 @@ Mesure du 23 décembre 2026 avec Qwen3.5 9B, sur un PC de bureau (carte graphiqu
 - **Kubernetes (GKE)** : décrit les services, les redémarre s'ils tombent et limite qui parle à qui.
 - **Datadog** : montre les lenteurs et les erreurs une fois l'outil déployé.
 - **SDK Claude, sans framework d'agent** : la boucle tient dans un fichier, je peux expliquer chaque ligne.
+- **MCP** : un seul branchement pour tous les agents qui parlent ce standard.
 - **Python** : l'analyse et la mesure, séparées de l'API pour ne jamais ralentir l'agent.
 
 Pour un seul utilisateur, Kafka est surdimensionné : PostgreSQL suffirait. Il est là parce que le projet vise le cas de
@@ -269,7 +292,8 @@ Sur ces mêmes sessions sans faute ajoutée : 20 alertes, contre 6 342 avec les 
 - La chaîne d'empreintes révèle une retouche. Elle ne protège pas de quelqu'un qui réécrit tout le journal.
 - Le direct (SSE) suppose une seule instance de l'API, et Kafka tourne sur un seul broker.
 - L'analyseur relit tout le journal à chaque démarrage.
-- Claude Code est le seul agent pris en charge.
+- Claude Code est le seul agent enregistré. N'importe quel client MCP peut lire, pas encore écrire.
+- Une session peut contenir une consigne piégée pour l'agent qui la lit par MCP. Le serveur le prévient, sans garantie.
 - L'enquêteur peut se tromper, surtout avec un petit modèle : c'est une aide à la relecture, pas un juge.
 
 ## Tests
@@ -287,6 +311,7 @@ Mesurer l'enquêteur (il faut un modèle, donc pas dans la CI) : `npm run bench:
 
 - **Agent IA** : un modèle de langage qui choisit lui-même des outils, lit leur résultat et recommence jusqu'au but.
 - **Jeton** : un morceau de mot. Les modèles lisent, écrivent et se facturent en jetons.
+- **MCP** : un standard pour donner des outils à un agent, quel que soit le modèle.
 - **Hook** : un script que Claude Code appelle à chaque étape.
 - **Projection** : une copie du journal, rangée pour être lue vite, et qu'on peut recréer.
 - **Empreinte** : un résumé chiffré d'un contenu. Si le contenu change, l'empreinte change.
@@ -295,6 +320,7 @@ Mesurer l'enquêteur (il faut un modèle, donc pas dans la CI) : `npm run bench:
 
 ## Suite prévue
 
+- Enregistrer d'autres agents que Claude Code, en recevant leurs traces OpenTelemetry.
 - Mesurer l'enquêteur avec Claude et comparer au modèle local : qualité, durée, prix.
 - Le tester sur de vraies sessions relues à la main, pas seulement sur des sessions fictives.
 
