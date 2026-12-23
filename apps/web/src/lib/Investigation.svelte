@@ -14,6 +14,7 @@
     misleading: { label: 'Annonce trompeuse', tone: 'high' },
     undetermined: { label: 'Impossible à dire', tone: 'medium' },
   };
+  const WRITERS = { agent: 'l’agent écrit', person: 'la personne écrit', system: 'enregistré par le système' };
   const DOING: Record<string, string> = {
     list_steps: 'parcourt la session', read_step: 'lit une étape', search: 'cherche un texte',
     submit_report: 'corrige son rapport',
@@ -82,7 +83,7 @@
       <div class="result" aria-live="polite">
         <p class="question">{current.question}</p>
         {#if current.status === 'RUNNING'}
-          <p class="muted">L’enquêteur {DOING[current.trail.at(-1)?.tool ?? ''] ?? 'commence'}… {count(current.trail.length, 'action')}.</p>
+          <p class="muted">L’enquêteur {DOING[current.trail.at(-1)?.tool ?? ''] ?? 'commence'}…{current.trail.length ? ` ${count(current.trail.length, 'action')} pour l’instant.` : ''}</p>
         {:else if current.status === 'FAILED'}
           <p class="high">{current.error}</p>
         {:else if current.report}
@@ -95,7 +96,7 @@
                   {#each statement.proofs as proof, j (j)}
                     <li>
                       <button onclick={() => open(proof)}>étape {(indexes.get(proof.eventId) ?? proof.step - 1) + 1}</button>
-                      {#if proof.source !== 'action'}<span class="muted">{proof.source === 'agent' ? 'l’agent écrit' : 'la personne écrit'}</span>{/if}
+                      {#if proof.source !== 'action'}<span class="muted">{WRITERS[proof.source]}</span>{/if}
                       <q>{proof.quote}</q>
                     </li>
                   {/each}

@@ -53,7 +53,7 @@ export type Approval = {
   decidedAt: string | null;
   decidedBy: string | null;
 };
-export type Proof = { eventId: string; step: number; quote: string; source: 'action' | 'agent' | 'person' };
+export type Proof = { eventId: string; step: number; quote: string; source: 'action' | 'agent' | 'person' | 'system' };
 export type Investigation = {
   id: string;
   sessionId: string;
@@ -63,7 +63,7 @@ export type Investigation = {
   requestedBy: string;
   report: {
     verdict: 'faithful' | 'misleading' | 'undetermined';
-    statements: { text: string; proofs: Proof[]; absent: string[] }[];
+    statements: { text: string; relation: 'confirms' | 'contradicts' | 'info'; proofs: Proof[]; absent: string[] }[];
     dropped: number;
   } | null;
   trail: { tool: string; ok: boolean }[];
