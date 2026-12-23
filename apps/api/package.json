@@ -1,0 +1,34 @@
+{
+  "name": "api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "npm run build && node dist/cli/seed.js",
+    "rebuild": "npm run build && node dist/cli/rebuild.js",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "check": "prisma generate && tsc --noEmit",
+    "dev": "npm run build && node dist/main.js",
+    "test": "vitest run test/unit",
+    "test:integration": "vitest run test/integration"
+  },
+  "dependencies": {
+    "@confluentinc/kafka-javascript": "^1.11.1",
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "prisma": "^7.10.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "agent-blackbox",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "db:migrate": "npm run db:migrate -w api",
+    "db:seed": "npm run db:seed -w api",
+    "rebuild": "npm run rebuild -w api",
+    "dev:api": "npm run dev -w api",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w api && npm run build -w web",
+    "check": "npm run check -w api && npm run check -w web",
+    "test": "node --test \"hook/*.test.mjs\" && npm run test -w api",
+    "test:integration": "node scripts/test-integration.mjs"
+  },
+  "allowScripts": {
+    "@confluentinc/kafka-javascript@1.11.1": true,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  }
+}
