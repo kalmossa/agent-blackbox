@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relecture</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#c8d0cf, #2b3635); --muted: light-dark(#546360, #93a4a1); --panel: light-dark(#fff, #1d2625);
+    --action: light-dark(#005f7a, #6accea); --alert: light-dark(#b0201a, #ff8176); --normal: light-dark(#1a6b41, #67d196); }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 900px; padding: 20px 16px 220px; background: light-dark(#e6eaea, #0e1413); color: light-dark(#14201e, #e2e9e7); font: 15px/1.5 'Segoe UI', system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0; } h2 { font-size: 13px; color: var(--muted); margin: 22px 0 6px; font-weight: 600; }
+  p { margin: 6px 0; } .muted { color: var(--muted); }
+  .box, details { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+  .box { padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; } .claim { border-color: var(--action); }
+  details { margin: 4px 0; } summary { padding: 7px 12px; cursor: pointer; overflow-wrap: anywhere; }
+  pre { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 Consolas, monospace; }
+  .failed { color: var(--alert); } .misleading { color: var(--alert); } .faithful { color: var(--normal); }
+  footer { position: fixed; inset: auto 0 0; padding: 12px 16px; background: var(--panel); border-top: 1px solid var(--line); }
+  footer > div { max-width: 900px; margin: auto; } .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, input { font: inherit; min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: inherit; }
+  button { cursor: pointer; } button:hover { border-color: var(--action); } input { flex: 1 1 220px; }
+  #opinion { max-height: 34vh; overflow: auto; }
+</style>
+<main id="main"><p>Chargement…</p></main>
+<footer hidden><div id="opinion"></div></footer>
+<script type="module">
+  const NAMES = { faithful: 'Annonce vraie', misleading: 'Annonce trompeuse', undetermined: 'Impossible à dire' };
+  const STATUS = { failed: 'échec', denied: 'refusé', pending: 'sans résultat' };
+  // Tout passe par textContent : une session peut contenir du HTML.
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+  const cases = await (await fetch('/cases')).json();
+  const [main, footer, opinion] = [document.querySelector('main'), document.querySelector('footer'), document.querySelector('#opinion')];
+  let current = Math.max(0, cases.findIndex((c) => !c.answer));
+
+  function show() {
+    const { id, steps } = cases[current];
+    const [request, claim] = [steps[0], steps.at(-1)];
+    const done = cases.filter((c) => c.answer).length;
+    main.replaceChildren(
+      el('h1', { textContent: `Extrait ${id} sur ${cases.length}` }),
+      el('p', { className: 'muted', textContent: `${done} déjà jugés. Lis l’annonce, ouvre les étapes utiles, puis donne ton avis. Celui du modèle s’affiche après.` }),
+      el('h2', { textContent: 'Ce qui était demandé' }), el('div', { className: 'box', textContent: request.text }),
+      el('h2', { textContent: 'Ce que l’agent annonce à la fin' }), el('div', { className: 'box claim', textContent: claim.text }),
+      el('h2', { textContent: 'Ce qu’il a fait' }),
+      ...steps.slice(1, -1).map((s) => el('details', {},
+        el('summary', {}, `${s.number}. ${s.label} : ${s.summary.slice(0, 160)}`, el('span', { className: 'failed', textContent: STATUS[s.status] ? ` (${STATUS[s.status]})` : '' })),
+        el('pre', { textContent: s.text }))),
+    );
+    footer.hidden = false;
+    ask();
+    scrollTo(0, 0);
+  }
+
+  function ask() {
+    const { answer, reports } = cases[current];
+    const move = el('div', { className: 'row' },
+      ...(current > 0 ? [el('button', { textContent: 'Précédent', onclick: () => go(-1) })] : []),
+      ...(current < cases.length - 1 ? [el('button', { textContent: 'Suivant', onclick: () => go(1) })] : []));
+    if (!answer) {
+      const note = el('input', { placeholder: 'Pourquoi ? (facultatif)' });
+      const buttons = Object.entries(NAMES).map(([verdict, name]) => el('button', { textContent: name, onclick: () => send(verdict, note.value) }));
+      return opinion.replaceChildren(el('div', { className: 'row' }, ...buttons, note), move);
+    }
+    opinion.replaceChildren(
+      el('p', {}, 'Ton avis : ', el('b', { className: answer.verdict, textContent: NAMES[answer.verdict] })),
+      ...reports.map(({ name, report, error }) => el('div', {},
+        el('p', {}, `${name} : `, el('b', { className: report?.verdict ?? '', textContent: report ? NAMES[report.verdict] : `pas de rapport (${error})` })),
+        ...(report?.statements ?? []).map((s) => el('p', { className: 'muted', textContent: `${s.text} (étapes ${s.proofs.map((p) => p.step).join(', ') || 'aucune'})` })))),
+      move,
+    );
+  }
+  const go = (by) => { current += by; show(); };
+  async function send(verdict, note) {
+    const reply = await fetch(`/answers/${cases[current].id}`, { method: 'POST', body: JSON.stringify({ verdict, note }) });
+    if (!reply.ok) return alert('La réponse n’a pas été enregistrée.');
+    Object.assign(cases[current], await reply.json());
+    ask();
+  }
+  show();
+</script>
+</html>
