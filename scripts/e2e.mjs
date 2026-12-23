@@ -17,8 +17,10 @@ const ids = await sendDemo();
 // Compte en lecture seule, le temps du test : lire demande une connexion, ici aussi.
 const name = `e2e-${randomBytes(4).toString('hex')}`;
 const password = randomBytes(16).toString('hex');
+// En conteneur : E2E_EXEC="kubectl exec -i deploy/api --"
+const [program, ...prefix] = [...(process.env.E2E_EXEC?.split(' ') ?? []), 'node', 'apps/api/dist/cli/user.js'];
 const user = (args, input = '') =>
-  execFileSync(process.execPath, ['apps/api/dist/cli/user.js', ...args], { input, stdio: ['pipe', 'ignore', 'inherit'] });
+  execFileSync(program, [...prefix, ...args], { input, stdio: ['pipe', 'ignore', 'inherit'] });
 user(['add', name, '--reader'], password);
 process.on('exit', () => user(['remove', name]));
 const login = await fetch(`${process.env.BLACKBOX_URL}/v1/auth/login`, {
