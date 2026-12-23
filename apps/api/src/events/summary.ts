@@ -13,6 +13,14 @@ const firstLine = (value: unknown) => {
 const withoutCd = (command: unknown) =>
   typeof command === 'string' ? command.replace(/^\s*cd\s+("[^"]*"|'[^']*'|[^\s;&]+)\s*(&&|;|\n)\s*/, '') : command;
 
+/** Outil inconnu : son seul paramètre texte, ou « nom : valeur » quand il y en a plusieurs. */
+function spelled(input: Record<string, unknown>): string | undefined {
+  const values = Object.entries(input).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value));
+  if (!values.some(([, value]) => typeof value === 'string')) return undefined;
+  if (values.length === 1) return String(values[0]![1]);
+  return values.map(([key, value]) => `${key} : ${firstLine(String(value))}`).join(', ');
+}
+
 /** Une ligne lisible par événement, calculée une fois à l'écriture. */
 export function summarize({ type, payload: p }: Pick<JournalEvent, 'type' | 'payload'>): string {
   switch (type) {
@@ -21,7 +29,7 @@ export function summarize({ type, payload: p }: Pick<JournalEvent, 'type' | 'pay
       return firstLine(
         withoutCd(input.command) ?? input.file_path ?? input.notebook_path ?? input.pattern ?? input.url ??
           input.query ?? input.description ?? input.prompt ?? input.skill ??
-          Object.values(input).find((value) => typeof value === 'string'),
+          spelled(input),
       );
     }
     case 'tool_error':

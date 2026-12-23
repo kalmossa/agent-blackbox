@@ -11,6 +11,8 @@ describe('summarize', () => {
     [{ file_path: 'a.ts', content: 'x' }, 'a.ts'],
     [{ action: 'screenshot' }, 'screenshot'],
     [{ depth: 3 }, ''],
+    [{ numero: '1043', montant: 120 }, 'numero : 1043, montant : 120'],
+    [{ to: 'a@exemple.fr', body: 'Bonjour\nligne 2', options: {} }, 'to : a@exemple.fr, body : Bonjour'],
   ])('outil %j', (input, expected) => expect(tool(input)).toBe(expected));
 
   it('saute les images collées', () => {
