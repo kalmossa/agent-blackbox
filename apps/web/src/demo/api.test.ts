@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  answerApproval, checkIntegrity, listApprovals, listEvents, listInvestigations, listSessions, playLive, restore, startInvestigation,
-  subscribe, tamper,
+  answerApproval, checkIntegrity, listApprovals, listEvents, listInvestigations, listSessions, playLive, restore, setPolicy,
+  startInvestigation, subscribe, tamper,
 } from './api';
 
 const silent = { event: () => {}, finding: () => {}, approval: () => {}, investigation: () => {}, open: () => {}, down: () => {} };
@@ -43,6 +43,15 @@ describe('démo en ligne', () => {
     await settle(async () => expect((await listSessions())[0]).toMatchObject({ id, status: 'ENDED' }));
     expect((await listEvents(id)).map((e) => e.summary).join('\n')).toContain(expected);
     expect(await checkIntegrity(id)).toMatchObject({ valid: true });
+  });
+
+  it('applique la règle choisie par le visiteur, sans rien demander', async () => {
+    await setPolicy('destructive-command', 'deny');
+    const id = await playLive();
+    await settle(async () => expect((await listSessions())[0]).toMatchObject({ id, status: 'ENDED' }));
+    expect(await listApprovals()).toEqual([]);
+    expect((await listEvents(id)).map((e) => e.summary).join('\n')).toContain('Refusé par la règle');
+    await setPolicy('destructive-command', 'ask');
   });
 
   it('rejoue une vraie enquête, et le dit quand la question n’est pas enregistrée', async () => {

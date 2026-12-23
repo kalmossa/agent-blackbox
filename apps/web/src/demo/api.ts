@@ -159,6 +159,9 @@ export async function playLive(): Promise<string> {
       await append(session.id, draft);
     }
     const { risks, summary, payload, tool } = before.at(-1)!;
+    // La page Règles compte vraiment : seule « Demander » attend une personne.
+    const action = policies.find((p) => p.id === risks[0])!.action;
+    if (action !== 'ask') return void finish(session.id, action !== 'deny', action === 'deny' ? 'Refusé par la règle : Commande destructrice.' : null);
     const approval: Approval = {
       id: id(), sessionId: session.id, tool: tool!, summary, payload: payload.tool_input as Record<string, unknown>, rules: risks,
       status: 'PENDING', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + APPROVAL_MS).toISOString(),
@@ -173,24 +176,28 @@ export async function playLive(): Promise<string> {
 export async function answerApproval(approvalId: string, allow: boolean) {
   const asked = approvals.find((a) => a.id === approvalId && a.status === 'PENDING');
   if (!asked) throw new ApiError(409);
-  const run = playing;
   const answered: Approval = { ...asked, status: allow ? 'ALLOWED' : 'DENIED', decidedAt: new Date().toISOString(), decidedBy: VISITOR };
   approvals = [answered];
   on?.approval(answered);
   note('approval', `${allow ? 'autorisé' : 'refusé'} : ${asked.summary}`);
 
-  const request = data.live.before.at(-1)!;
-  const reason = `${allow ? 'Autorisé' : 'Refusé'} par ${VISITOR} : Commande destructrice.`;
-  await append(asked.sessionId, { ...request, id: id(), type: 'decision', summary: reason, risks: [], payload: { reason } });
-  void (async () => {
-    for (const draft of allow ? data.live.allowed : data.live.denied) {
-      await sleep(STEP_MS);
-      if (run !== playing) return;
-      await append(asked.sessionId, draft);
-    }
-    sessions = sessions.map((s) => (s.id === asked.sessionId ? { ...s, status: 'ENDED' } : s));
-    on?.open(); // recharge la liste
-  })();
+  void finish(asked.sessionId, allow, `${allow ? 'Autorisé' : 'Refusé'} par ${VISITOR} : Commande destructrice.`);
+}
+
+/** La fin de la session dépend de la décision. Sans raison, la règle a laissé passer et rien n'est inscrit. */
+async function finish(sessionId: string, allow: boolean, reason: string | null) {
+  const run = playing;
+  if (reason) {
+    const request = data.live.before.at(-1)!;
+    await append(sessionId, { ...request, id: id(), type: 'decision', summary: reason, risks: [], payload: { reason } });
+  }
+  for (const draft of allow ? data.live.allowed : data.live.denied) {
+    await sleep(STEP_MS);
+    if (run !== playing) return;
+    await append(sessionId, draft);
+  }
+  sessions = sessions.map((s) => (s.id === sessionId ? { ...s, status: 'ENDED' } : s));
+  on?.open(); // recharge la liste
 }
 
 // --- Falsification : modifie un événement comme le ferait quelqu'un qui a accès à la base, sans toucher aux empreintes.
