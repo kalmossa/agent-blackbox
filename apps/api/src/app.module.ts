@@ -9,6 +9,8 @@ import { EventsController } from './events/events.controller.js';
 import { IngestService } from './events/ingest.service.js';
 import { FindingStore } from './findings/finding.store.js';
 import { HealthController } from './health.controller.js';
+import { InvestigationService } from './investigation/investigation.service.js';
+import { InvestigationsController } from './investigation/investigations.controller.js';
 import { Journal } from './journal/journal.js';
 import { PoliciesController } from './policies/policies.controller.js';
 import { PolicyService } from './policies/policy.service.js';
@@ -25,6 +27,7 @@ import { Live } from './stream/live.js';
     ApprovalsController,
     PoliciesController,
     SessionsController,
+    InvestigationsController,
     HealthController,
   ],
   providers: [
@@ -40,6 +43,7 @@ import { Live } from './stream/live.js';
     Projector,
     FindingStore,
     ProjectionWorker,
+    InvestigationService,
   ],
 })
 export class AppModule {}
