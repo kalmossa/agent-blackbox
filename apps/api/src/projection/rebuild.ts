@@ -23,7 +23,7 @@ export async function rebuildProjection(
   const remaining = new Map(bounds.map((b) => [b.partition, b.high - 1n]));
   await new Promise<void>((resolve, reject) => {
     journal
-      .consumeEvents((event, position) => projector.apply(event, position), {
+      .consumeEvents((entries) => projector.apply(entries), {
         groupId: `rebuild-${randomUUID()}`,
         deadLetter: false,
         onPosition: ({ partition, offset }) => {

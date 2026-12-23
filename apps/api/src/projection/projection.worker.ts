@@ -15,13 +15,15 @@ export class ProjectionWorker implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap() {
-    await this.journal.consumeEvents((event, position) => this.projector.apply(event, position), {
+    await this.journal.consumeEvents((entries) => this.projector.apply(entries), {
       groupId: this.config.KAFKA_GROUP,
     });
     await this.journal.consume(
       this.journal.findingsTopic,
       findingSchema,
-      (finding) => this.findings.save(finding),
+      async (entries) => {
+        for (const { value } of entries) await this.findings.save(value);
+      },
       { groupId: `${this.config.KAFKA_GROUP}-findings` },
     );
   }

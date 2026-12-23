@@ -7,10 +7,12 @@ import { type JournalEvent, journalEventSchema } from '../events/event.schema.js
 const { Kafka, logLevel } = confluent.KafkaJS;
 
 export type Position = { partition: number; offset: bigint };
-type Handler<T> = (value: T, position: Position) => Promise<void>;
+export type Entry<T> = { value: T; position: Position };
+/** Reçoit des lots d'une même partition, dans l'ordre. Une erreur fait relire le lot entier. */
+type Handler<T> = (entries: Entry<T>[]) => Promise<void>;
 type ConsumeOptions = {
   groupId: string;
-  /** Appelé après chaque message, y compris les illisibles. */
+  /** Appelé après chaque lot, avec sa dernière position, messages illisibles compris. */
   onPosition?: (position: Position) => void;
   /** Faux pendant une relecture : les messages illisibles ont déjà été mis de côté. */
   deadLetter?: boolean;
@@ -18,6 +20,8 @@ type ConsumeOptions = {
 type JournalConfig = Pick<Config, 'KAFKA_BROKERS' | 'KAFKA_TOPIC' | 'KAFKA_FINDINGS_TOPIC'>;
 
 const PARTITIONS = 3;
+/** Une transaction par lot au lieu d'une par message : l'écriture disque est le facteur limitant. */
+const MAX_BATCH = 500;
 
 /** Le journal Kafka : source de vérité, en ajout seul. */
 @Injectable()
@@ -91,26 +95,38 @@ export class Journal implements OnModuleInit, OnModuleDestroy {
     handler: Handler<z.infer<T>>,
     { groupId, onPosition, deadLetter = true }: ConsumeOptions,
   ) {
-    const consumer = this.kafka.consumer({ kafkaJS: { groupId, fromBeginning: true } });
+    const consumer = this.kafka.consumer({
+      kafkaJS: { groupId, fromBeginning: true },
+      'js.consumer.max.batch.size': MAX_BATCH,
+    });
     this.consumers.push(consumer);
     await consumer.connect();
     await consumer.subscribe({ topics: [topic] });
     await consumer.run({
-      eachMessage: async ({ partition, message }) => {
-        const position = { partition, offset: BigInt(message.offset) };
-        const parsed = schema.safeParse(parseJson(message.value));
-        if (parsed.success) {
-          // Une erreur ici (base coupée) remonte : Kafka redonnera le même message.
-          await handler(parsed.data, position);
-        } else if (deadLetter) {
-          // Message illisible : le réessayer bloquerait la partition, on le met de côté.
+      eachBatch: async ({ batch: { partition, messages } }) => {
+        const entries: Entry<z.infer<T>>[] = [];
+        const unreadable: typeof messages = [];
+        for (const message of messages) {
+          const parsed = schema.safeParse(parseJson(message.value));
+          if (parsed.success) {
+            entries.push({ value: parsed.data, position: { partition, offset: BigInt(message.offset) } });
+          } else {
+            unreadable.push(message);
+          }
+        }
+        // Une erreur ici (base coupée) remonte : Kafka redonnera le même lot.
+        if (entries.length > 0) await handler(entries);
+        // Les réessayer bloquerait la partition : on les met de côté.
+        if (deadLetter && unreadable.length > 0) {
           await this.producer.send({
             topic: this.deadLetterTopic,
-            messages: [{ key: message.key ?? null, value: message.value }],
+            messages: unreadable.map(({ key, value }) => ({ key: key ?? null, value })),
           });
-          this.log.warn(`Message mis de côté (${topic}, partition ${partition}, offset ${message.offset})`);
+          const offsets = unreadable.map((m) => m.offset).join(', ');
+          this.log.warn(`Mis de côté : ${topic}, partition ${partition}, position ${offsets}`);
         }
-        onPosition?.(position);
+        const last = messages.at(-1);
+        if (last) onPosition?.({ partition, offset: BigInt(last.offset) });
       },
     });
   }
