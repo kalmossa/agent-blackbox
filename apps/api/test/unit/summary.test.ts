@@ -18,5 +18,6 @@ describe('summarize', () => {
     expect(prompt('[image]\n\nCorrige ce bug')).toBe('Corrige ce bug');
     expect(prompt('[Image] [Image]Corrige')).toBe('Corrige');
     expect(prompt('[image]')).toBe('[image]');
+    expect(prompt('**Fait.** Suite')).toBe('Fait. Suite');
   });
 });

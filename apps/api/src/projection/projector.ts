@@ -76,7 +76,7 @@ export class Projector {
         headHash = hash;
 
         if (event.type === 'tool_error') errorCount += 1;
-        if (event.type === 'prompt') title ??= summary || null;
+        if (event.type === 'prompt' && summary !== '[image]') title ??= summary || null;
         if (event.type === 'model_call') {
           model = String(event.payload.model ?? '');
           outputTokens += Number(event.payload.outputTokens) || 0;

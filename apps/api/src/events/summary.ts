@@ -5,7 +5,7 @@ const MAX = 240;
 /** Première ligne utile : une consigne commence souvent par une image collée. */
 const firstLine = (value: unknown) => {
   if (typeof value !== 'string') return '';
-  const lines = value.split('\n').map((line) => line.replace(/^(\s*\[image\])+/i, '').trim());
+  const lines = value.split('\n').map((line) => line.replace(/^(\s*\[image\])+/i, '').replaceAll('**', '').trim());
   return (lines.find(Boolean) ?? value.trim()).slice(0, MAX).toWellFormed();
 };
 
