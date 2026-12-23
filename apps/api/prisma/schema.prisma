@@ -23,11 +23,23 @@ model Tenant {
   investigations Investigation[]
 }
 
+/// SENSOR : écrit des événements. MCP : un agent lit les sessions. Jamais les deux.
+enum KeyAccess {
+  SENSOR
+  MCP
+}
+
 model ApiKey {
   /// SHA-256 de la clé : la clé elle-même n'est jamais stockée.
-  hash     String @id
-  tenantId String
-  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  hash       String    @id
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  access     KeyAccess @default(SENSOR)
+  name       String    @default("capteur")
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@unique([tenantId, name])
 }
 
 enum SessionStatus {

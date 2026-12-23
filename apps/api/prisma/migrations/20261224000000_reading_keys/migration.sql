@@ -1,0 +1,9 @@
+CREATE TYPE "KeyAccess" AS ENUM ('SENSOR', 'MCP');
+
+ALTER TABLE "ApiKey"
+  ADD COLUMN "access" "KeyAccess" NOT NULL DEFAULT 'SENSOR',
+  ADD COLUMN "name" TEXT NOT NULL DEFAULT 'capteur',
+  ADD COLUMN "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ADD COLUMN "lastUsedAt" TIMESTAMP(3);
+
+CREATE UNIQUE INDEX "ApiKey_tenantId_name_key" ON "ApiKey"("tenantId", "name");

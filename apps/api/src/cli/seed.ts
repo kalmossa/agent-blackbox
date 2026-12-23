@@ -10,7 +10,7 @@ if (!BLACKBOX_API_KEY) throw new Error('Clé manquante dans .env : lance npm run
 const tenantId = 'local';
 await prisma.$transaction([
   prisma.tenant.upsert({ where: { id: tenantId }, update: {}, create: { id: tenantId, name: 'Poste local' } }),
-  prisma.apiKey.deleteMany({ where: { tenantId } }),
+  prisma.apiKey.deleteMany({ where: { tenantId, access: 'SENSOR' } }),
   prisma.apiKey.create({ data: { hash: hashToken(BLACKBOX_API_KEY), tenantId } }),
 ]);
 await prisma.$disconnect();
