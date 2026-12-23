@@ -1,20 +1,38 @@
 import { Module } from '@nestjs/common';
+import { ApprovalService } from './approvals/approval.service.js';
+import { ApprovalsController } from './approvals/approvals.controller.js';
 import { CONFIG, loadConfig } from './config.js';
 import { EventsController } from './events/events.controller.js';
+import { IngestService } from './events/ingest.service.js';
+import { FindingStore } from './findings/finding.store.js';
 import { HealthController } from './health.controller.js';
 import { Journal } from './journal/journal.js';
+import { PoliciesController } from './policies/policies.controller.js';
+import { PolicyService } from './policies/policy.service.js';
 import { PrismaService } from './prisma.service.js';
 import { ProjectionWorker } from './projection/projection.worker.js';
 import { Projector } from './projection/projector.js';
 import { SessionsController } from './sessions/sessions.controller.js';
+import { Live } from './stream/live.js';
 
 @Module({
-  controllers: [EventsController, SessionsController, HealthController],
+  controllers: [
+    EventsController,
+    ApprovalsController,
+    PoliciesController,
+    SessionsController,
+    HealthController,
+  ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
     PrismaService,
     Journal,
+    Live,
+    PolicyService,
+    IngestService,
+    ApprovalService,
     Projector,
+    FindingStore,
     ProjectionWorker,
   ],
 })

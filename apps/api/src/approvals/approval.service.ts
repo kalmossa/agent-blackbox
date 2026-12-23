@@ -1,0 +1,107 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Inject, Injectable } from '@nestjs/common';
+import { CONFIG, type Config } from '../config.js';
+import type { IncomingEvent, JournalEvent } from '../events/event.schema.js';
+import { IngestService } from '../events/ingest.service.js';
+import { summarize } from '../events/summary.js';
+import type { Approval, Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma.service.js';
+import { Live } from '../stream/live.js';
+
+const POLL_MS = 300;
+
+/** `none` : la boîte noire n'a pas d'avis, l'agent suit son fonctionnement normal. */
+export type Decision = { decision: 'none' | 'allow' | 'deny' | 'ask'; reason: string };
+
+export const toApprovalDto = ({ tenantId: _, ...approval }: Approval) => approval;
+
+@Injectable()
+export class ApprovalService {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(IngestService) private readonly ingest: IngestService,
+    @Inject(Live) private readonly live: Live,
+    @Inject(CONFIG) private readonly config: Pick<Config, 'APPROVAL_TIMEOUT_MS'>,
+  ) {}
+
+  /** Journalise la demande d'outil, puis répond avant que l'agent ne l'exécute. */
+  async decide(tenantId: string, incoming: IncomingEvent): Promise<Decision> {
+    const [ingested] = await this.ingest.ingest(tenantId, [incoming]);
+    const { event, verdict } = ingested!;
+    const titles = verdict.rules.map((r) => r.title).join(', ');
+
+    if (verdict.action === 'deny') {
+      const decision: Decision = { decision: 'deny', reason: `Refusé par la boîte noire : ${titles}.` };
+      await this.record(event, decision, 'policy');
+      return decision;
+    }
+    if (verdict.action !== 'ask') return { decision: 'none', reason: '' };
+
+    const status = await this.waitForHuman(event);
+    const decision: Decision =
+      status === 'ALLOWED'
+        ? { decision: 'allow', reason: `Autorisé dans la boîte noire : ${titles}.` }
+        : status === 'DENIED'
+          ? { decision: 'deny', reason: `Refusé par une personne : ${titles}.` }
+          : { decision: 'ask', reason: `Personne n'a répondu à temps : ${titles}.` };
+    await this.record(event, decision, status === 'EXPIRED' ? 'timeout' : 'human');
+    return decision;
+  }
+
+  /** Vrai si cet appel a tranché, faux si c'était déjà fait ou expiré. */
+  async resolve(tenantId: string, id: string, allow: boolean): Promise<boolean> {
+    return this.close({ tenantId, id, expiresAt: { gt: new Date() } }, allow ? 'ALLOWED' : 'DENIED');
+  }
+
+  private async waitForHuman(event: JournalEvent) {
+    const { tenantId } = event;
+    const expiresAt = new Date(Date.now() + this.config.APPROVAL_TIMEOUT_MS);
+    const approval = await this.prisma.approval.create({
+      data: {
+        id: randomUUID(),
+        tenantId,
+        sessionId: event.sessionId,
+        tool: event.tool ?? '',
+        summary: summarize(event),
+        payload: (event.payload.tool_input ?? {}) as Prisma.InputJsonObject,
+        rules: event.risks,
+        expiresAt,
+      },
+    });
+    this.live.next({ tenantId, type: 'approval', data: toApprovalDto(approval) });
+
+    // On interroge la base, pas la mémoire : la réponse peut arriver sur un autre réplica.
+    const { id } = approval;
+    while (Date.now() < expiresAt.getTime()) {
+      await sleep(POLL_MS);
+      const { status } = await this.prisma.approval.findUniqueOrThrow({ where: { id }, select: { status: true } });
+      if (status !== 'PENDING') return status;
+    }
+    await this.close({ tenantId, id }, 'EXPIRED');
+    return (await this.prisma.approval.findUniqueOrThrow({ where: { id } })).status;
+  }
+
+  /** Le filtre sur PENDING garantit une seule décision, même avec deux clics simultanés. */
+  private async close(where: Prisma.ApprovalWhereInput, status: 'ALLOWED' | 'DENIED' | 'EXPIRED') {
+    const [closed] = await this.prisma.approval.updateManyAndReturn({
+      where: { ...where, status: 'PENDING' },
+      data: { status, decidedAt: new Date() },
+    });
+    if (closed) this.live.next({ tenantId: closed.tenantId, type: 'approval', data: toApprovalDto(closed) });
+    return closed !== undefined;
+  }
+
+  private record(request: JournalEvent, { decision, reason }: Decision, decidedBy: string) {
+    return this.ingest.append([
+      {
+        ...request,
+        id: randomUUID(),
+        type: 'decision',
+        occurredAt: new Date().toISOString(),
+        payload: { decision, reason, decidedBy, rules: request.risks },
+        risks: [],
+      },
+    ]);
+  }
+}
