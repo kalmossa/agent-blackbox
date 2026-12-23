@@ -34,6 +34,12 @@ describe('redact', () => {
     });
   });
 
+  it('retire ce que PostgreSQL refuserait', () => {
+    expect(redact('a\0b\ud83d')).toBe('ab\ufffd');
+    expect((redact('😀'.repeat(5_000) + 'x') as string).isWellFormed()).toBe(true);
+    expect((redact('x' + '😀'.repeat(5_000)) as string).isWellFormed()).toBe(true);
+  });
+
   it('coupe les très longs textes', () => {
     expect((redact('a '.repeat(10_000)) as string).length).toBeLessThan(8_100);
   });

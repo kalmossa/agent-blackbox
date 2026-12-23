@@ -20,10 +20,11 @@ const SECRET_VALUES: [RegExp, string][] = [
 ];
 
 function cleanString(value: string): string {
-  let out = value;
+  // PostgreSQL refuse le caractère nul et les demi-paires Unicode dans un champ JSON.
+  let out = value.replaceAll('\0', '').toWellFormed();
   for (const [pattern, replacement] of SECRET_VALUES) out = out.replace(pattern, replacement);
   return out.length > MAX_STRING
-    ? `${out.slice(0, MAX_STRING)}… [${out.length - MAX_STRING} caractères coupés]`
+    ? `${out.slice(0, MAX_STRING).toWellFormed()}… [${out.length - MAX_STRING} caractères coupés]`
     : out;
 }
 
