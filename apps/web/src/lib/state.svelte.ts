@@ -4,6 +4,7 @@ import {
 } from './api';
 
 const FLUSH_MS = 150;
+const RETRY_MS = 2_000;
 
 /** État partagé de l'application, tenu à jour par le direct. */
 class Store {
@@ -24,6 +25,7 @@ class Store {
   private events: AgentEvent[] = [];
   private findings: Finding[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private retry: ReturnType<typeof setTimeout> | undefined;
 
   start(): () => void {
     void this.refresh();
@@ -43,6 +45,7 @@ class Store {
     return () => {
       clearInterval(clock);
       clearTimeout(this.timer);
+      clearTimeout(this.retry);
       close();
     };
   }
@@ -53,6 +56,7 @@ class Store {
   }
 
   async refresh() {
+    clearTimeout(this.retry);
     try {
       [this.sessions, this.approvals, this.policies] = await Promise.all([
         listSessions(), listApprovals(), listPolicies(),
@@ -61,6 +65,7 @@ class Store {
       this.error = '';
     } catch {
       this.error = 'L’API ne répond pas. Vérifie que Docker et « npm run dev:api » tournent.';
+      this.retry = setTimeout(() => void this.refresh(), RETRY_MS);
     }
   }
 
