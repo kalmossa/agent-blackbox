@@ -1,5 +1,5 @@
 import {
-  type AgentEvent, ApiError, type Approval, type Finding, listApprovals, listPolicies, listSessions, me, type Policy,
+  type AgentEvent, ApiError, type Approval, type Finding, type Investigation, listApprovals, listPolicies, listSessions, me, type Policy,
   type Session, subscribe, type User,
 } from './api';
 
@@ -13,6 +13,8 @@ class Store {
   sessions = $state.raw<Session[]>([]);
   approvals = $state.raw<Approval[]>([]);
   policies = $state.raw<Policy[]>([]);
+  /** Enquêtes suivies en direct depuis l'ouverture de la page. */
+  investigations = $state.raw<Investigation[]>([]);
   connected = $state(false);
   loaded = $state(false);
   error = $state('');
@@ -44,7 +46,7 @@ class Store {
   private signedOut(cause: unknown): boolean {
     if (!(cause instanceof ApiError) || cause.status !== 401) return false;
     // Rien de la session précédente ne doit rester à l'écran.
-    [this.sessions, this.approvals, this.policies] = [[], [], []];
+    [this.sessions, this.approvals, this.policies, this.investigations] = [[], [], [], []];
     this.loaded = false;
     this.error = '';
     this.user = null;
@@ -59,6 +61,9 @@ class Store {
       finding: (finding) => this.queue(() => this.findings.push(finding)),
       approval: (approval) => {
         this.approvals = [approval, ...this.approvals.filter((a) => a.id !== approval.id)];
+      },
+      investigation: (investigation) => {
+        this.investigations = [investigation, ...this.investigations.filter((i) => i.id !== investigation.id)];
       },
       open: () => {
         this.connected = true;

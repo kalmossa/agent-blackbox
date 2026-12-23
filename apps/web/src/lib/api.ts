@@ -53,6 +53,27 @@ export type Approval = {
   decidedAt: string | null;
   decidedBy: string | null;
 };
+export type Proof = { eventId: string; step: number; quote: string; source: 'action' | 'agent' | 'person' };
+export type Investigation = {
+  id: string;
+  sessionId: string;
+  question: string;
+  status: 'RUNNING' | 'DONE' | 'FAILED';
+  model: string;
+  requestedBy: string;
+  report: {
+    verdict: 'faithful' | 'misleading' | 'undetermined';
+    statements: { text: string; proofs: Proof[]; absent: string[] }[];
+    dropped: number;
+  } | null;
+  trail: { tool: string; ok: boolean }[];
+  error: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  createdAt: string;
+};
+/** « destination » : où part le contenu de la session quand on enquête. */
+export type Investigator = { enabled: boolean; model: string; destination: string };
 export type Action = 'off' | 'flag' | 'ask' | 'deny';
 export type Policy = { id: string; title: string; description: string; action: Action };
 
@@ -94,6 +115,10 @@ export const listAudit = () => call<AuditEntry[]>('audit');
 export const listSessions = () => call<Session[]>('sessions');
 export const listEvents = (id: string) => call<AgentEvent[]>(`sessions/${enc(id)}/events`);
 export const listFindings = (id: string) => call<Finding[]>(`sessions/${enc(id)}/findings`);
+export const getInvestigator = () => call<Investigator>('investigator');
+export const listInvestigations = (id: string) => call<Investigation[]>(`sessions/${enc(id)}/investigations`);
+export const startInvestigation = (id: string, question?: string) =>
+  call<Investigation>(`sessions/${enc(id)}/investigations`, 'POST', { question });
 export const checkIntegrity = (id: string) => call<Integrity>(`sessions/${enc(id)}/integrity`);
 export const getEvent = (id: string) => call<EventContent>(`events/${enc(id)}`);
 export const listApprovals = () => call<Approval[]>('approvals');
@@ -105,6 +130,7 @@ type StreamHandlers = {
   event: (event: AgentEvent) => void;
   finding: (finding: Finding) => void;
   approval: (approval: Approval) => void;
+  investigation: (investigation: Investigation) => void;
   /** Rappelé à chaque reconnexion, pour rattraper ce qui a été manqué. */
   open: () => void;
   down: () => void;
@@ -130,7 +156,7 @@ export function subscribe(on: StreamHandlers): () => void {
   };
   function connect() {
     source = new EventSource('/v1/stream');
-    for (const type of ['event', 'finding', 'approval'] as const) {
+    for (const type of ['event', 'finding', 'approval', 'investigation'] as const) {
       source.addEventListener(type, (message) => {
         alive();
         on[type](JSON.parse(message.data));

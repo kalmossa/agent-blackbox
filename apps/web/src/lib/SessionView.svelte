@@ -4,6 +4,7 @@
     type AgentEvent, checkIntegrity, type Finding, type Integrity, listEvents, listFindings, type Session,
   } from './api';
   import { count, date, duration, folder, short } from './format';
+  import Investigation from './Investigation.svelte';
   import { store } from './state.svelte';
   import StepDetail from './StepDetail.svelte';
   import StepList from './StepList.svelte';
@@ -153,6 +154,8 @@
         {/each}
       </ul>
     {/if}
+
+    <Investigation sessionId={session.id} {indexes} onselect={select} />
 
     <div class="split">
       <StepList {steps} {current} {flagged} onselect={select} />
