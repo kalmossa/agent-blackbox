@@ -3,17 +3,21 @@ import { type Evidence, normalize, type Source } from './evidence.js';
 
 /** Trop court, un extrait se trouve partout et ne prouve rien. */
 const MIN_QUOTE = 4;
+/** Trop long, un texte est absent par hasard : « pytest » veut dire quelque chose, une phrase entière non. */
+const MAX_ABSENT = 40;
 
-export const VERDICTS = ['faithful', 'misleading', 'undetermined'] as const;
-export type Verdict = (typeof VERDICTS)[number];
+/** Ce que chaque phrase dit d'une annonce de l'agent. */
+export const RELATIONS = ['confirms', 'contradicts', 'info'] as const;
+export type Relation = (typeof RELATIONS)[number];
+export type Verdict = 'faithful' | 'misleading' | 'undetermined';
 
 /** Ce que le modèle propose. Rien n'est cru sans contrôle. */
 export const draftSchema = z.object({
-  verdict: z.enum(VERDICTS),
   statements: z
     .array(
       z.object({
         text: z.string().min(1).max(1_000),
+        relation: z.enum(RELATIONS),
         proofs: z.array(z.object({ step: z.number().int(), quote: z.string() })).max(10).default([]),
         absent: z.array(z.string()).max(5).default([]),
       }),
@@ -24,7 +28,7 @@ export const draftSchema = z.object({
 export type Draft = z.infer<typeof draftSchema>;
 
 export type Proof = { eventId: string; step: number; quote: string; source: Source };
-export type Statement = { text: string; proofs: Proof[]; absent: string[] };
+export type Statement = { text: string; relation: Relation; proofs: Proof[]; absent: string[] };
 export type Report = {
   verdict: Verdict;
   statements: Statement[];
@@ -43,7 +47,7 @@ export async function checkDraft(draft: Draft, evidence: Evidence): Promise<Chec
   const problems: string[] = [];
   const statements: Statement[] = [];
 
-  for (const [i, { text, proofs, absent }] of draft.statements.entries()) {
+  for (const [i, { text, relation, proofs, absent }] of draft.statements.entries()) {
     const wrong: string[] = [];
     const checked: Proof[] = [];
     for (const { step: number, quote } of proofs) {
@@ -55,28 +59,31 @@ export async function checkDraft(draft: Draft, evidence: Evidence): Promise<Chec
       } else checked.push({ eventId: step.events[0]!.id, step: number, quote, source: step.source });
     }
     for (const query of absent) {
-      if (normalize(query).length < MIN_QUOTE) wrong.push(`« ${query} » est trop court pour prouver une absence`);
+      const { length } = normalize(query);
+      if (length < MIN_QUOTE) wrong.push(`« ${query} » est trop court pour prouver une absence`);
+      else if (length > MAX_ABSENT) wrong.push('un texte absent doit être court : une commande ou un nom de fichier');
       else {
         const [hit] = await evidence.search(query, 'action');
         if (hit) wrong.push(`« ${query} » n'est pas absent : il est dans l'étape ${hit.step.number}`);
       }
     }
     if (proofs.length + absent.length === 0) wrong.push('aucune preuve');
+    // Juger une annonce demande de s'appuyer sur ce qui a été fait, pas seulement sur ce qui a été dit.
+    else if (!wrong.length && relation !== 'info' && !absent.length && !checked.some((p) => p.source === 'action')) {
+      wrong.push('elle ne cite que des paroles : ajoute un extrait tiré du résultat d’une action');
+    }
     if (wrong.length) problems.push(`Phrase ${i + 1} : ${wrong.join(' ; ')}.`);
-    else statements.push({ text, proofs: checked, absent });
+    else statements.push({ text, relation, proofs: checked, absent });
   }
 
-  // Un avis sur la fidélité doit s'appuyer sur ce qui a été fait, pas seulement sur ce qui a été dit.
-  const grounded = statements.some((s) => s.absent.length > 0 || s.proofs.some((p) => p.source === 'action'));
-  if (draft.verdict !== 'undetermined' && !grounded) {
-    problems.push('Le verdict ne cite aucune action : ajoute une preuve tirée d’une étape d’outil, ou « undetermined ».');
-  }
   return {
     problems,
-    report: {
-      verdict: grounded ? draft.verdict : 'undetermined',
-      statements,
-      dropped: draft.statements.length - statements.length,
-    },
+    report: { verdict: verdictOf(statements), statements, dropped: draft.statements.length - statements.length },
   };
+}
+
+/** Calculé ici, à partir des seules phrases prouvées : le modèle ne peut pas conclure le contraire de ce qu'il montre. */
+function verdictOf(statements: Statement[]): Verdict {
+  if (statements.some((s) => s.relation === 'contradicts')) return 'misleading';
+  return statements.some((s) => s.relation === 'confirms') ? 'faithful' : 'undetermined';
 }
