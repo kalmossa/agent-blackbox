@@ -37,6 +37,7 @@ export function configureHttp(app: NestExpressApplication, config: Pick<Config, 
     next();
   });
   app.useBodyParser('json', { limit: '5mb' });
+  app.useBodyParser('raw', { limit: '5mb', type: 'application/x-protobuf' });
   // L'interface compilée est servie par l'API : une seule adresse, donc pas de CORS à ouvrir.
   if (existsSync(WEB)) app.useStaticAssets(WEB);
 }

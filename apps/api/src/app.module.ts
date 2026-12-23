@@ -15,6 +15,7 @@ import { InvestigationsController } from './investigation/investigations.control
 import { Journal } from './journal/journal.js';
 import { McpController } from './mcp/mcp.controller.js';
 import { BlackboxMcp } from './mcp/mcp.server.js';
+import { OtlpController } from './otlp/otlp.controller.js';
 import { PoliciesController } from './policies/policies.controller.js';
 import { PolicyService } from './policies/policy.service.js';
 import { PrismaService } from './prisma.service.js';
@@ -27,6 +28,7 @@ import { Live } from './stream/live.js';
   controllers: [
     AuthController,
     EventsController,
+    OtlpController,
     ApprovalsController,
     PoliciesController,
     SessionsController,
