@@ -1,69 +1,86 @@
 import type { AgentEvent } from './api';
 
-/** Une étape lisible : la demande d'outil et son résultat n'en font qu'une. */
+/** Les pistes du ruban, de haut en bas. */
+export const LANES = ['Échanges', 'Commandes', 'Fichiers', 'Lecture', 'Autres'] as const;
+export type StepState = 'info' | 'running' | 'ok' | 'error' | 'denied';
+
+/** Une étape lisible : la demande d'outil, la décision et le résultat n'en font qu'une. */
 export type Step = {
   id: string;
+  resultId: string | null;
+  eventIds: string[];
+  type: string;
+  tool: string | null;
   label: string;
   summary: string;
   at: string;
-  state: 'info' | 'running' | 'ok' | 'error';
+  lane: number;
+  state: StepState;
   durationMs: number | null;
-  request: unknown;
-  result: unknown;
+  risks: string[];
+  decision: string | null;
 };
 
 const LABELS: Record<string, string> = {
-  session_start: 'Début de session',
+  session_start: 'Début',
   prompt: 'Consigne',
+  message: 'Agent',
   notification: 'Notification',
   subagent_stop: 'Sous-agent terminé',
-  stop: 'Réponse terminée',
-  session_end: 'Fin de session',
+  stop: 'Réponse',
+  session_end: 'Fin',
+};
+const TOOL_LANES: Record<string, number> = {
+  Bash: 1, PowerShell: 1, Edit: 2, Write: 2, MultiEdit: 2, NotebookEdit: 2, Read: 3, Grep: 3, Glob: 3,
 };
 
-const firstLine = (value: unknown) =>
-  typeof value === 'string' ? (value.trim().split('\n')[0] ?? '').slice(0, 200) : '';
-
-function summarize(event: AgentEvent): string {
-  const p = event.payload;
-  const input = (p.tool_input ?? {}) as Record<string, unknown>;
-  if (event.type.startsWith('tool_')) {
-    return firstLine(
-      input.command ?? input.file_path ?? input.pattern ?? input.url ?? input.description ?? input.query,
-    );
-  }
-  return firstLine(p.prompt ?? p.last_assistant_message ?? p.message ?? p.reason ?? p.source);
-}
+/** `mcp__Claude_Browser__navigate` se lit mieux « navigate ». */
+const toolName = (tool: string | null) => tool?.split('__').at(-1) || 'Outil';
 
 export function toSteps(events: AgentEvent[]): Step[] {
   const steps: Step[] = [];
   const open = new Map<string, Step>();
 
   for (const event of events) {
-    const isResult = event.type === 'tool_result' || event.type === 'tool_error';
-    const pending = isResult && event.toolUseId ? open.get(event.toolUseId) : undefined;
-    const output = event.payload.tool_response ?? event.payload.error ?? null;
-
-    if (pending) {
-      pending.state = event.type === 'tool_error' ? 'error' : 'ok';
-      pending.durationMs = Date.parse(event.occurredAt) - Date.parse(pending.at);
-      pending.result = output;
+    if (event.type === 'model_call') continue; // résumé dans l'en-tête, pas une action
+    const pending = event.toolUseId ? open.get(event.toolUseId) : undefined;
+    if (pending && event.type !== 'tool_request') {
+      pending.eventIds.push(event.id);
+      if (event.type === 'decision') {
+        pending.decision = event.summary;
+        // Un refus n'a pas de résultat : l'outil n'a pas tourné.
+        if (event.summary.startsWith('Refusé')) pending.state = 'denied';
+      } else {
+        pending.state = event.type === 'tool_error' ? 'error' : event.type === 'tool_denied' ? 'denied' : 'ok';
+        pending.durationMs = Math.max(0, Date.parse(event.occurredAt) - Date.parse(pending.at));
+        pending.resultId = event.id;
+      }
       continue;
     }
 
-    const isTool = event.type.startsWith('tool_');
+    const isTool = event.type.startsWith('tool_') || event.type === 'decision';
     const step: Step = {
       id: event.id,
-      label: isTool ? (event.tool ?? 'Outil') : (LABELS[event.type] ?? event.type),
-      summary: summarize(event),
+      resultId: null,
+      eventIds: [event.id],
+      type: event.type,
+      tool: event.tool,
+      label: isTool ? toolName(event.tool) : (LABELS[event.type] ?? event.type),
+      summary: event.summary,
       at: event.occurredAt,
-      state: event.type === 'tool_error' ? 'error' : event.type === 'tool_request' ? 'running' : isResult ? 'ok' : 'info',
+      lane: isTool ? (TOOL_LANES[event.tool ?? ''] ?? 4) : 0,
+      state: event.type === 'tool_error' ? 'error' : event.type === 'tool_request' ? 'running' : 'info',
       durationMs: null,
-      request: isTool ? event.payload.tool_input : event.payload,
-      result: isResult ? output : null,
+      risks: event.risks,
+      decision: null,
     };
     steps.push(step);
     if (event.type === 'tool_request' && event.toolUseId) open.set(event.toolUseId, step);
   }
   return steps;
+}
+
+/** Position de l'étape qui contient chaque événement, pour relier un constat à ses preuves. */
+export function indexByEvent(steps: Step[]): Map<string, number> {
+  return new Map(steps.flatMap((step, i) => step.eventIds.map((id) => [id, i] as const)));
 }

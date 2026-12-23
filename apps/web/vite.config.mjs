@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
         // Le proxy ajoute la clé : elle n'arrive jamais dans le navigateur.
         '/v1': {
           target: env.BLACKBOX_URL,
-          headers: { 'x-api-key': env.BLACKBOX_API_KEY ?? '' },
+          headers: { 'x-api-key': env.BLACKBOX_OPERATOR_KEY ?? '' },
         },
       },
     },
