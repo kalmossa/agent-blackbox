@@ -6,7 +6,8 @@
     "node": ">=22"
   },
   "workspaces": [
-    "apps/*"
+    "apps/api",
+    "apps/web"
   ],
   "scripts": {
     "setup": "node scripts/setup.mjs",
@@ -21,6 +22,8 @@
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w api && npm run build -w web",
     "check": "npm run check -w api && npm run check -w web",
+    "bench": "node scripts/analyzer.mjs -m bench",
+    "test:analyzer": "node scripts/analyzer.mjs -m pytest -q",
     "test": "node --test \"sensors/**/*.test.mjs\" && npm run test -w api",
     "test:integration": "node scripts/test-integration.mjs"
   },

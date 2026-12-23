@@ -8,6 +8,23 @@ permissions:
   contents: read
 
 jobs:
+  analyzer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: apps/analyzer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -q
+      - run: python -m bench
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
