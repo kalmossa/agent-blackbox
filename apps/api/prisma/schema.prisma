@@ -10,16 +10,17 @@ datasource db {
 }
 
 model Tenant {
-  id           String          @id
-  name         String
-  createdAt    DateTime        @default(now())
-  apiKeys      ApiKey[]
-  sessions     Session[]
-  approvals    Approval[]
-  policies     PolicySetting[]
-  findings     Finding[]
-  users        User[]
-  auditEntries AuditEntry[]
+  id             String          @id
+  name           String
+  createdAt      DateTime        @default(now())
+  apiKeys        ApiKey[]
+  sessions       Session[]
+  approvals      Approval[]
+  policies       PolicySetting[]
+  findings       Finding[]
+  users          User[]
+  auditEntries   AuditEntry[]
+  investigations Investigation[]
 }
 
 model ApiKey {
@@ -139,6 +140,34 @@ model Finding {
 
   @@id([tenantId, id])
   @@index([tenantId, sessionId])
+}
+
+enum InvestigationStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// Enquête menée par un agent sur une session. Son rapport ne garde que des phrases prouvées.
+model Investigation {
+  id           String              @id
+  tenantId     String
+  sessionId    String
+  question     String
+  status       InvestigationStatus @default(RUNNING)
+  model        String
+  requestedBy  String
+  report       Json?
+  /// Outils utilisés, dans l'ordre : l'enquêteur est surveillé lui aussi.
+  trail        Json                @default("[]")
+  error        String?
+  inputTokens  Int                 @default(0)
+  outputTokens Int                 @default(0)
+  createdAt    DateTime            @default(now())
+  finishedAt   DateTime?
+  tenant       Tenant              @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, sessionId, createdAt(sort: Desc)])
 }
 
 enum UserRole {
