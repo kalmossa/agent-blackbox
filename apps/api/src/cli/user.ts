@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma.service.js';
 const USAGE = `Usage : npm run user -- add <nom> [--reader]   crée un compte (--reader : lecture seule)
         npm run user -- passwd <nom>           change le mot de passe et déconnecte partout
         npm run user -- remove <nom>           supprime le compte
+        npm run user -- reset-2fa <nom>        retire la double authentification
         npm run user -- list`;
 
 /** Saisie masquée. Jamais en argument : il resterait dans l'historique du terminal. */
@@ -53,8 +54,9 @@ const { values, positionals } = parseArgs({
   options: { reader: { type: 'boolean', default: false }, tenant: { type: 'string', default: 'local' } },
 });
 const [command, name] = positionals;
-const prisma = new PrismaService(loadConfig());
-const auth = new AuthService(prisma, new AuditService(prisma));
+const config = loadConfig();
+const prisma = new PrismaService(config);
+const auth = new AuthService(prisma, new AuditService(prisma), config);
 try {
   if (command === 'add' && name) {
     await auth.createUser(values.tenant, name, await newPassword(), values.reader ? 'READER' : 'OPERATOR');
@@ -62,12 +64,15 @@ try {
   } else if (command === 'passwd' && name) {
     await auth.setPassword(name, await newPassword());
     console.log('Mot de passe changé.');
+  } else if (command === 'reset-2fa' && name) {
+    await auth.resetTotp(name);
+    console.log('Double authentification retirée.');
   } else if (command === 'remove' && name) {
     await auth.removeUser(name);
     console.log(`Compte « ${name} » supprimé.`);
   } else if (command === 'list') {
     const users = await prisma.user.findMany({ orderBy: { name: 'asc' } });
-    console.log(users.map((u) => `${u.name} (${u.role})`).join('\n') || 'Aucun compte.');
+    console.log(users.map((u) => `${u.name} (${u.role}${u.totpEnabled ? ', 2FA' : ''})`).join('\n') || 'Aucun compte.');
   } else {
     throw new Error(USAGE);
   }

@@ -1,0 +1,4 @@
+ALTER TABLE "User" ADD COLUMN "totpSecret" TEXT,
+ADD COLUMN "totpEnabled" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "totpLastStep" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "recoveryHashes" TEXT[];

@@ -13,6 +13,12 @@ const schema = z.object({
   APPROVAL_TIMEOUT_MS: z.coerce.number().default(55_000),
   API_PORT: z.coerce.number().default(4100),
   API_HOST: z.string().default('127.0.0.1'),
+  /** Chiffre les secrets de double authentification. La perdre oblige chacun à la réactiver. */
+  TOTP_KEY: z.string().min(16, 'lance npm run setup'),
+  /** Sans double authentification, un opérateur ne peut que lire. */
+  REQUIRE_TOTP: z.stringbool().default(false),
+  /** Nombre de proxys devant l'API : sans lui, toutes les requêtes semblent venir du proxy. */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   /** À activer derrière HTTPS : le cookie de connexion ne part alors jamais en clair. */
   COOKIE_SECURE: z.stringbool().default(false),
 });

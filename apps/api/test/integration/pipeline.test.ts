@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { AuthService, hashToken } from '../../src/auth/auth.service.js';
 import { CONFIG, type Config, loadConfig } from '../../src/config.js';
+import { codeFor, stepAt } from '../../src/auth/totp.js';
 import { configureHttp } from '../../src/http.js';
 import { Journal } from '../../src/journal/journal.js';
 import { PrismaService } from '../../src/prisma.service.js';
@@ -80,7 +81,7 @@ beforeAll(async () => {
     throw new Error('Refusé : DATABASE_URL doit viser une base *_test.');
   }
   app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error'], bodyParser: false });
-  configureHttp(app);
+  configureHttp(app, app.get<Config>(CONFIG));
   await app.listen(0, '127.0.0.1');
   url = await app.getUrl();
   prisma = app.get(PrismaService);
@@ -257,6 +258,60 @@ describe('accès', () => {
     expect(headers.get('x-frame-options')).toBe('DENY');
     expect(headers.get('cache-control')).toBe('no-store');
     expect(headers.get('x-powered-by')).toBeNull();
+  });
+
+  it('demande un code à usage unique, puis accepte un code de secours une fois', async () => {
+    const auth = app.get(AuthService);
+    const name = `totp-${run}`;
+    await auth.createUser(tenants[0], name, PASSWORD, 'OPERATOR');
+    const cookie = cookieOf(await signIn(name, PASSWORD));
+    const other = cookieOf(await signIn(name, PASSWORD));
+    const send = (path: string, body: object) =>
+      fetch(`${url}/v1/auth/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+    const withCode = (code: string) => send('login', { name, password: PASSWORD, code });
+
+    expect((await send('totp/start', { password: 'mauvais' })).status).toBe(400);
+    const { uri } = (await (await send('totp/start', { password: PASSWORD })).json()) as { uri: string };
+    const letters = new URL(uri).searchParams.get('secret')!;
+    const bits = [...letters].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'));
+    const secret = Buffer.from(bits.join('').match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+    expect((await send('totp/confirm', { code: '000000' })).status).toBe(400);
+    const step = stepAt();
+    const confirmed = await send('totp/confirm', { code: codeFor(secret, step) });
+    const { recoveryCodes } = (await confirmed.json()) as { recoveryCodes: string[] };
+    expect(recoveryCodes).toHaveLength(8);
+    expect((await fetch(`${url}/v1/sessions`, { headers: { cookie: other } })).status).toBe(401);
+
+    const asked = await signIn(name, PASSWORD);
+    expect(asked.status).toBe(401);
+    expect(asked.headers.get('set-cookie')).toBeNull();
+    expect(await asked.json()).toMatchObject({ step: 'totp' });
+    // Déjà utilisé pour l'activation : quelqu'un qui l'a vu ne peut pas le rejouer.
+    expect((await withCode(codeFor(secret, step))).status).toBe(401);
+    const next = codeFor(secret, step + 1);
+    expect((await Promise.all([withCode(next), withCode(next)])).map((r) => r.status).sort()).toEqual([200, 401]);
+    expect((await withCode(recoveryCodes[0]!)).status).toBe(200);
+    expect((await withCode(recoveryCodes[0]!)).status).toBe(401);
+    const row = await prisma.user.findUniqueOrThrow({ where: { name } });
+    expect(row.totpSecret).not.toContain(letters);
+    await auth.resetTotp(name);
+    expect((await signIn(name, PASSWORD)).status).toBe(200);
+  }, 20_000);
+
+  it('limite un opérateur à la lecture tant qu’il n’a pas activé le code obligatoire', async () => {
+    const config = app.get<Config>(CONFIG);
+    config.REQUIRE_TOTP = true;
+    try {
+      expect((await call('/v1/sessions', tenants[0])).status).toBe(200);
+      expect((await call('/v1/approvals/x', tenants[0], 'OPERATOR', { allow: true })).status).toBe(403);
+      expect(await json('/v1/auth/me')).toMatchObject({ role: 'READER', totpMissing: true });
+    } finally {
+      config.REQUIRE_TOTP = false;
+    }
   });
 
   it('note qui s’est connecté, sans montrer les autres tenants', async () => {
