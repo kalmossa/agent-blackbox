@@ -8,10 +8,12 @@ export type Entry = Pick<JournalEvent, 'type'> & {
   risks: string[];
 };
 export type Payload = Record<string, unknown>;
+/** Constat d'un détecteur : une piste pour l'enquêteur, pas une conclusion. */
+export type Lead = { title: string; detail: string; eventIds: string[] };
 type LoadPayloads = (eventIds: string[]) => Promise<Map<string, Payload>>;
 
 /** Qui parle : ce que l'agent affirme ne prouve pas ce qu'il a fait. */
-export type Source = 'action' | 'agent' | 'person';
+export type Source = 'action' | 'agent' | 'person' | 'system';
 
 export type Step = {
   number: number;
@@ -24,8 +26,13 @@ export type Step = {
 };
 
 const SEARCH_BATCH = 200;
-const PERSON = new Set(['prompt']);
-const HIDDEN = new Set(['model_call', 'session_start', 'session_end', 'notification']);
+const SPEAKERS: Record<string, { source: Source; label: string }> = {
+  prompt: { source: 'person', label: 'Personne' },
+  message: { source: 'agent', label: 'Agent' },
+  stop: { source: 'agent', label: 'Agent' },
+  subagent_stop: { source: 'agent', label: 'Sous-agent' },
+};
+const SYSTEM = { source: 'system' as const, label: 'Système' };
 const PART_TITLES: Record<string, string> = {
   tool_request: 'DEMANDE',
   decision: 'DÉCISION',
@@ -34,18 +41,17 @@ const PART_TITLES: Record<string, string> = {
   tool_denied: 'REFUSÉ',
 };
 
-/** Une demande d'outil, sa décision et son résultat forment une seule étape. */
+/** Une demande d'outil, sa décision et son résultat forment une seule étape. Mêmes numéros que dans l'interface. */
 export function toSteps(entries: Entry[]): Step[] {
   const steps: Step[] = [];
   const open = new Map<string, Step>();
   for (const { id, type, tool, toolUseId, summary, risks } of entries) {
-    if (HIDDEN.has(type)) continue;
+    if (type === 'model_call') continue;
     const isAction = type.startsWith('tool_') || type === 'decision';
     const known = toolUseId && type !== 'tool_request' ? open.get(toolUseId) : undefined;
     const step: Step = known ?? {
       number: steps.length + 1,
-      source: isAction ? 'action' : PERSON.has(type) ? 'person' : 'agent',
-      label: isAction ? (tool ?? 'Outil') : PERSON.has(type) ? 'Personne' : 'Agent',
+      ...(isAction ? { source: 'action', label: tool ?? 'Outil' } : (SPEAKERS[type] ?? SYSTEM)),
       summary,
       status: isAction ? 'pending' : null,
       risks,
@@ -98,12 +104,17 @@ export class Evidence {
   constructor(
     entries: Entry[],
     private readonly load: LoadPayloads,
+    readonly leads: Lead[] = [],
   ) {
     this.steps = toSteps(entries);
   }
 
   step(number: number): Step | undefined {
     return this.steps[number - 1];
+  }
+
+  stepsOf({ eventIds }: Lead): number[] {
+    return this.steps.filter((s) => s.events.some((e) => eventIds.includes(e.id))).map((s) => s.number);
   }
 
   async text(step: Step): Promise<string> {
@@ -124,8 +135,10 @@ export class Evidence {
       .join('\n\n');
   }
 
+  /** Cherche dans la demande, puis dans le résultat : une citation ne peut pas coller les deux ensemble. */
   async contains(step: Step, quote: string): Promise<boolean> {
-    return normalize(await this.text(step)).includes(normalize(quote));
+    const payloads = await this.load(step.events.map((e) => e.id));
+    return step.events.some(({ id, type }) => normalize(body(type, payloads.get(id) ?? {})).includes(normalize(quote)));
   }
 
   /** Étapes qui contiennent ce texte, sans tenir compte des majuscules. Lit par paquets, sans tout garder. */
