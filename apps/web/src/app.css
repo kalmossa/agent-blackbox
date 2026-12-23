@@ -13,7 +13,8 @@
   --caution: light-dark(#8a5200, #f0b03f);
   --normal: light-dark(#1a6b41, #67d196);
   --brand: #ff5a1f;
-  --mono: 'B612 Mono', ui-monospace, Consolas, monospace;
+  /* Pas B612 Mono : ses parenthèses ressemblent à des crochets, gênant pour lire du code. */
+  --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
   --gap: 16px;
 }
 * { box-sizing: border-box; }
@@ -23,6 +24,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 14px/1.5 'B612', 'Segoe UI', system-ui, sans-serif;
+  /* « != » doit rester « != ». */
+  font-variant-ligatures: none;
 }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { line-height: 1.25; text-wrap: balance; }
