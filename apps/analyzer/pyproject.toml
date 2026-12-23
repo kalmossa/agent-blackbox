@@ -1,0 +1,26 @@
+[project]
+name = "blackbox-analyzer"
+version = "0.1.0"
+description = "Analyse en continu les sessions d'agents enregistrées par la boîte noire"
+requires-python = ">=3.12"
+dependencies = ["confluent-kafka>=2.6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["blackbox_analyzer"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

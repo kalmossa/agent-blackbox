@@ -4,3 +4,8 @@ dist/
 .local/
 apps/api/src/generated/
 *.log
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
