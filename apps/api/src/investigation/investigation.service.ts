@@ -10,7 +10,7 @@ import { metrics } from '../metrics.js';
 import { PrismaService } from '../prisma.service.js';
 import { Live } from '../stream/live.js';
 import { DEFAULT_QUESTION, investigate, InvestigationError } from './agent.js';
-import { type Entry, Evidence, type Payload } from './evidence.js';
+import { type Entry, Evidence, type Lead, type Payload } from './evidence.js';
 import { createModel } from './model.js';
 
 const TIMEOUT_MS = 10 * 60_000;
@@ -75,11 +75,16 @@ export class InvestigationService implements OnApplicationBootstrap, OnModuleDes
     };
     try {
       const entries = await this.entries(tenantId, sessionId);
+      const leads = await this.prisma.finding.findMany({
+        where: { tenantId, sessionId },
+        orderBy: { occurredAt: 'asc' },
+        select: { title: true, detail: true, eventIds: true },
+      });
       const row = await this.prisma.investigation.create({
         data: { id: randomUUID(), tenantId, sessionId, question, requestedBy, model: this.config.INVESTIGATOR_MODEL },
       });
       this.publish(row);
-      void this.run(row, entries, abort.signal)
+      void this.run(row, entries, leads, abort.signal)
         .catch((error) => this.logger.error(error))
         .finally(release);
       return toInvestigationDto(row);
@@ -103,7 +108,7 @@ export class InvestigationService implements OnApplicationBootstrap, OnModuleDes
     return session.events as Entry[];
   }
 
-  private async run(row: Investigation, entries: Entry[], stopped: AbortSignal) {
+  private async run(row: Investigation, entries: Entry[], leads: Lead[], stopped: AbortSignal) {
     const { tenantId, sessionId } = row;
     // Le tenant et la session sont fixés ici : aucun outil ne permet au modèle d'en choisir d'autres.
     const evidence = new Evidence(entries, async (ids) => {
@@ -112,7 +117,7 @@ export class InvestigationService implements OnApplicationBootstrap, OnModuleDes
         select: { id: true, payload: true },
       });
       return new Map(events.map((e) => [e.id, e.payload as Payload]));
-    });
+    }, leads);
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const trail: Prisma.JsonObject[] = [];
     let data: Prisma.InvestigationUpdateInput;
