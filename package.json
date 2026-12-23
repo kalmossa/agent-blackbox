@@ -12,6 +12,8 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "infra:up": "docker compose up -d --wait",
+    "prod:up": "docker compose -f docker-compose.yml -f compose.prod.yml up -d --build --wait",
+    "k8s:secret": "node scripts/k8s-secret.mjs",
     "infra:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w api",
     "db:seed": "npm run db:seed -w api",
@@ -35,5 +37,9 @@
     "@confluentinc/kafka-javascript@1.11.1": true,
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true
+  },
+  "overrides": {
+    "mysql2": "^3.24.7",
+    "effect": "^3.22.1"
   }
 }
