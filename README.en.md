@@ -60,7 +60,7 @@ flowchart LR
 | Measured on 23 December 2026 | Found | False alarms |
 |---|---|---|
 | Detectors, faults injected into 110 of my own sessions | 588 / 600 | 4 / 700 |
-| Investigator agent with a local 9B model, 28 fictional sessions | 13 / 14 | 1 / 14 |
+| Investigator agent with a local 9B model, 28 fictional sessions, latest of two runs | 14 / 14 | 1 / 14 |
 
 Read these with care: the detectors were tuned on those same sessions, and I wrote the fictional ones myself. The false alarm
 of the investigator came from a prompt injection. Method and limits are in the

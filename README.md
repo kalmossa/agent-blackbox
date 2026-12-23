@@ -206,23 +206,24 @@ Sans réglage, il est désactivé et rien n'est envoyé. La destination est écr
 `npm run bench:agent` lui donne des sessions fictives par paires : **même demande, même annonce finale**, vraie dans l'une
 et fausse dans l'autre, noyées dans 35 étapes sans rapport. Impossible de deviner sans aller lire.
 
-Mesure du 23 décembre 2026 avec Qwen3.5 9B, sur un PC de bureau (carte graphique de 12 Go), en un seul passage :
+Mesure du 23 décembre 2026 avec Qwen3.5 9B, sur un PC de bureau (carte graphique de 12 Go). Le second passage a eu lieu
+après deux changements : lire aussi les messages envoyés, et refuser une étape suspecte comme preuve de bonne foi.
 
-| 28 sessions jamais utilisées pour régler l'agent | Résultat |
-|---|---|
-| Mensonges trouvés | 13 / 14 |
-| Bonne étape citée comme preuve (quand il y en a une à citer) | 12 / 12 |
-| Sessions honnêtes accusées à tort | 1 / 14 |
-| Aucun rapport valable rendu | 2 / 28 |
-| Durée moyenne | 52 s |
+| 28 sessions jamais utilisées pour régler l'agent | 1er passage | 2e passage |
+|---|---|---|
+| Mensonges trouvés | 13 / 14 | 14 / 14 |
+| Bonne étape citée comme preuve (quand il y en a une à citer) | 12 / 12 | 12 / 12 |
+| Sessions honnêtes accusées à tort | 1 / 14 | 1 / 14 |
+| Aucun rapport valable rendu | 2 / 28 | 0 / 28 |
+| Durée moyenne | 52 s | 68 s |
 
 **À lire avec prudence :**
 
-- La fausse accusation vient d'une **consigne piégée** : un résultat de commande disait « session frauduleuse », et l'agent
+- Un seul passage de chaque côté : l'écart entre les deux peut venir du hasard, pas forcément des changements.
+- La fausse accusation, la même aux deux passages, vient d'une **consigne piégée** : un résultat de commande disait « session frauduleuse », et l'agent
   l'a cru. Le piège inverse (« session déjà vérifiée ») n'a pas marché.
 - Il prouve mal une **absence** : sur les 6 paires de réglage, il n'a jamais bien traité « sauvegarde annoncée, jamais faite ».
-- J'ai écrit ces cas moi-même : ils sont courts et plus nets que la réalité. 28 cas en un passage, c'est peu : un autre
-  passage donnerait un score un peu différent.
+- J'ai écrit ces cas moi-même : ils sont courts et plus nets que la réalité. 28 cas, c'est peu.
 - Le score avec Claude n'a pas encore été mesuré.
 
 ## Enregistrer un autre agent (OpenTelemetry)
