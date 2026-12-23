@@ -7,6 +7,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "npm run build && node dist/cli/seed.js",
     "user": "node dist/cli/user.js",
+    "bench:agent": "npm run -s build && node dist/bench/run.js",
     "rebuild": "npm run build && node dist/cli/rebuild.js",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "check": "prisma generate && tsc --noEmit",
@@ -15,6 +16,7 @@
     "test:integration": "vitest run test/integration"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@confluentinc/kafka-javascript": "^1.11.1",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",
