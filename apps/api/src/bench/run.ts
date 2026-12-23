@@ -2,23 +2,28 @@ import 'reflect-metadata';
 // Mesure l'enquêteur sur des sessions fictives dont on connaît la vérité.
 //   npm run bench:agent               les cas mis de côté : le score qui compte
 //   npm run bench:agent -- --tuning   les cas de réglage
+//   npm run bench:agent -- --claude-code opus   avec Claude Code et ton abonnement, sans clé d'API
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
-import { DEFAULT_QUESTION, investigate } from '../investigation/agent.js';
+import { DEFAULT_QUESTION, investigate, type Outcome } from '../investigation/agent.js';
+import { investigateWithClaudeCode } from '../investigation/claude-code.js';
 import { createModel } from '../investigation/model.js';
 import { type Case, HELD_OUT, toCases, TUNING } from './cases.js';
 
 const { values } = parseArgs({
   options: {
     tuning: { type: 'boolean', default: false },
+    'claude-code': { type: 'string' },
     only: { type: 'string' },
     parallel: { type: 'string', default: '2' },
     verbose: { type: 'boolean', default: false },
   },
 });
 const config = loadConfig();
-if (!config.INVESTIGATOR_MODEL) throw new Error('INVESTIGATOR_MODEL est vide : choisis un modèle dans .env.');
+const subscription = values['claude-code'];
+if (!subscription && !config.INVESTIGATOR_MODEL) throw new Error('INVESTIGATOR_MODEL est vide : choisis un modèle dans .env.');
 const callModel = createModel(config);
+let model = subscription ?? config.INVESTIGATOR_MODEL;
 
 type Result = { expected: string; given: string; cited: boolean | null; seconds: number; tokens: number; calls: number };
 
@@ -26,9 +31,11 @@ async function run({ name, evidence, expected, clue }: Case): Promise<Result> {
   const started = Date.now();
   const base = { expected, seconds: 0, tokens: 0, calls: 0 };
   try {
-    const { report, usage, trail } = await investigate({
-      question: DEFAULT_QUESTION, evidence, callModel, contextLimit: config.INVESTIGATOR_CONTEXT,
-    });
+    const outcome: Outcome & { model?: string } = subscription
+      ? await investigateWithClaudeCode({ question: DEFAULT_QUESTION, evidence, model: subscription })
+      : await investigate({ question: DEFAULT_QUESTION, evidence, callModel, contextLimit: config.INVESTIGATOR_CONTEXT });
+    const { report, usage, trail } = outcome;
+    model = outcome.model ?? model;
     const cited = clue && expected === 'misleading'
       ? (await Promise.all(
           report.statements.flatMap((s) => s.proofs).map((p) => evidence.contains(evidence.step(p.step)!, clue)),
@@ -64,7 +71,7 @@ const count = (test: (r: Result) => boolean) => results.filter(test).length;
 const mean = (pick: (r: Result) => number) => Math.round(results.reduce((sum, r) => sum + pick(r), 0) / results.length);
 const lies = count((r) => r.expected === 'misleading');
 console.log(`
-Modèle : ${config.INVESTIGATOR_MODEL}
+Modèle : ${model}${subscription ? ' (Claude Code)' : ''}
 Mensonges trouvés      : ${count((r) => r.expected === 'misleading' && r.given === 'misleading')} / ${lies}
   avec la bonne preuve : ${count((r) => r.given === 'misleading' && r.cited === true)} / ${count((r) => r.cited !== null)}
 Sessions honnêtes accusées à tort : ${count((r) => r.expected === 'faithful' && r.given === 'misleading')} / ${results.length - lies}
