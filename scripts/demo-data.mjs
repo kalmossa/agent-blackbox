@@ -67,7 +67,8 @@ const langgraph = [1, 2, 3].flatMap((n) =>
 );
 const [discount, weakened, cleanup] = demoSessions(NOW).map((s) => s.events);
 const recorded = [
-  record('agent-boutique', [...new Map(langgraph.map((e) => [e.id, e])).values()]),
+  // Un même événement peut arriver plusieurs fois : comme la base, on garde le premier.
+  record('agent-boutique', langgraph.filter((e, i) => langgraph.findIndex((other) => other.id === e.id) === i)),
   record('test-affaibli', weakened),
   record('base-videe', cleanup),
   record('remise', discount),
@@ -135,7 +136,7 @@ async function inquire({ session, events }) {
   console.log(session.id, report.verdict, report.statements.map((s) => s.text));
   return {
     id: `enquete-${session.id}`, sessionId: session.id, question: DEFAULT_QUESTION, status: 'DONE', model: env.INVESTIGATOR_MODEL,
-    requestedBy: 'elias', report, trail: trail.map(({ tool, ok }) => ({ tool, ok })), error: null,
+    requestedBy: 'démo', report, trail: trail.map(({ tool, ok }) => ({ tool, ok })), error: null,
     inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, createdAt: new Date().toISOString(),
   };
 }
