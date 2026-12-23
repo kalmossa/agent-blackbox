@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AccessGuard, Require, TenantId } from '../auth/access.guard.js';
 import { IngestService } from '../events/ingest.service.js';
@@ -15,13 +15,7 @@ export class OtlpController {
   constructor(@Inject(IngestService) private readonly ingest: IngestService) {}
 
   @Post()
-  @HttpCode(200)
-  async traces(
-    @TenantId() tenantId: string,
-    @Body() body: unknown,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async traces(@TenantId() tenantId: string, @Body() body: unknown, @Req() req: Request, @Res() res: Response) {
     let spans: Span[];
     try {
       spans = decodeSpans(body);
@@ -31,10 +25,12 @@ export class OtlpController {
     const { events, rejected } = toEvents(spans);
     if (events.length) await this.ingest.ingest(tenantId, events);
     if (req.is(BINARY)) {
-      // Une réponse vide veut dire « tout est accepté » dans ce format.
-      res.type(BINARY);
-      return Buffer.alloc(0);
+      // Dans ce format, une réponse vide est un accusé de réception valable.
+      res.writeHead(200, { 'content-type': BINARY }).end();
+      return;
     }
-    return rejected ? { partialSuccess: { rejectedSpans: String(rejected), errorMessage: 'Champs trop longs ou dates invalides.' } } : {};
+    res.status(200).json(
+      rejected ? { partialSuccess: { rejectedSpans: String(rejected), errorMessage: 'Champs trop longs ou dates invalides.' } } : {},
+    );
   }
 }
