@@ -37,6 +37,8 @@ jobs:
       - run: npm ci
       - run: npm run setup
       - run: npm run check
+      # Le code publié ne doit contenir aucune faille connue grave.
+      - run: npm audit --omit=dev --audit-level=critical
       - run: npm test
       - run: npm run build
       - run: npm run infra:up
@@ -49,3 +51,48 @@ jobs:
           npm run test:e2e
       - if: failure()
         run: cat api.log; docker compose logs analyzer kafka --tail 50
+
+  # Installe tout dans un vrai cluster Kubernetes jetable, avec les mêmes fichiers que GKE.
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Construire les images
+        run: |
+          docker build -q --target migrate -t blackbox-migrate:ci .
+          docker build -q --target api -t blackbox-api:ci .
+          docker build -q -t blackbox-analyzer:ci apps/analyzer
+      - name: Créer le cluster
+        run: |
+          kind create cluster --wait 90s
+          kind load docker-image blackbox-migrate:ci blackbox-api:ci blackbox-analyzer:ci
+          kubectl config set-context --current --namespace=blackbox
+      - name: Déployer
+        run: |
+          kubectl apply -f deploy/k8s/base/namespace.yaml
+          export BLACKBOX_API_KEY="ci-$(openssl rand -hex 16)"
+          echo "BLACKBOX_API_KEY=$BLACKBOX_API_KEY" >> "$GITHUB_ENV"
+          node scripts/k8s-secret.mjs | kubectl create -f -
+          kubectl apply -k deploy/k8s/kind
+          for w in statefulset/postgres statefulset/kafka deploy/api deploy/analyzer; do
+            kubectl rollout status "$w" --timeout=240s
+          done
+      - name: Du capteur au constat, dans le cluster
+        env:
+          BLACKBOX_URL: http://127.0.0.1:4100
+          E2E_EXEC: kubectl exec -i deploy/api --
+        run: |
+          kubectl port-forward service/api 4100:80 > /dev/null &
+          timeout 30 sh -c 'until curl -sf http://127.0.0.1:4100/health; do sleep 1; done'
+          npm run test:e2e
+      - name: L'analyseur ne peut pas joindre la base
+        run: |
+          ! kubectl exec deploy/analyzer -- python -c "import socket; socket.create_connection(('postgres', 5432), 5)"
+      - if: failure()
+        run: |
+          kubectl get pods,events
+          for a in postgres kafka api analyzer; do kubectl logs -l app=$a --all-containers --tail 40; done
