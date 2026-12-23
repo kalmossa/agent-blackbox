@@ -1,4 +1,5 @@
 # Publie la démo en ligne. À activer une fois : Settings, Pages, Source « GitHub Actions ».
+# Tant que ce n'est pas fait, elle est seulement testée et construite.
 name: demo
 on:
   push:
@@ -32,6 +33,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.event.repository.has_pages
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
