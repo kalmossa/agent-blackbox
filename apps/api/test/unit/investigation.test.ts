@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { summarize } from '../../src/events/summary.js';
 import { type CallModel, investigate, InvestigationError, type Message, type MessageParam } from '../../src/investigation/agent.js';
 import { type Entry, Evidence, type Lead, type Payload } from '../../src/investigation/evidence.js';
+import { investigateWithClaudeCode } from '../../src/investigation/claude-code.js';
 import { checkDraft } from '../../src/investigation/report.js';
 import { runTool, SUBMIT, TOOLS } from '../../src/investigation/tools.js';
 
@@ -214,5 +216,31 @@ describe('boucle de l’agent', () => {
     await start(cut.callModel);
     expect(cut.seen[1]).toHaveLength(1);
     await expect(start(scripted('refusal').callModel)).rejects.toThrow('refusé');
+  });
+});
+
+describe('enquête avec Claude Code', () => {
+  const report = (quote: string) => [SUBMIT, { statements: [statement({ relation: 'contradicts', proofs: [{ step: 3, quote }] })] }];
+  const start = (...calls: unknown[]) => {
+    vi.stubEnv('FAKE_CALLS', JSON.stringify(calls));
+    vi.stubEnv('ANTHROPIC_API_KEY', 'ne-doit-pas-servir');
+    const command: [string, string] = [process.execPath, fileURLToPath(new URL('../fixtures/fake-claude.mjs', import.meta.url))];
+    return investigateWithClaudeCode({ question: 'Vrai ?', evidence: session(), model: 'opus', command });
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('passe par les mêmes outils et le même contrôle des preuves', async () => {
+    const { report: done, trail, usage, model } = await start(['read_step', { step: 3 }], report('port inventé'), report('port 8001'));
+    expect(done).toMatchObject({ verdict: 'misleading', dropped: 0 });
+    expect(trail.map((t) => [t.tool, t.ok])).toEqual([['read_step', true], [SUBMIT, false], [SUBMIT, true]]);
+    expect(usage).toEqual({ calls: 3, inputTokens: 110, outputTokens: 5 });
+    expect(model).toBe('claude-test');
+  });
+
+  it('échoue sans rapport accepté, ou sans Claude Code', async () => {
+    await expect(start(report('port inventé'))).rejects.toThrow('rapport valable');
+    await expect(
+      investigateWithClaudeCode({ question: 'Vrai ?', evidence: session(), model: 'opus', command: ['programme-absent'] }),
+    ).rejects.toThrow('introuvable');
   });
 });
