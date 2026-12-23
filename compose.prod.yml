@@ -25,6 +25,10 @@ services:
       COOKIE_SECURE: "true"
       REQUIRE_TOTP: "true"
       TRUST_PROXY: "1"
+      INVESTIGATOR_MODEL: ${INVESTIGATOR_MODEL:-}
+      INVESTIGATOR_URL: ${INVESTIGATOR_URL:-}
+      INVESTIGATOR_CONTEXT: ${INVESTIGATOR_CONTEXT:-100000}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
       kafka: { condition: service_healthy }

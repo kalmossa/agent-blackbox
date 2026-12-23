@@ -21,6 +21,15 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   /** À activer derrière HTTPS : le cookie de connexion ne part alors jamais en clair. */
   COOKIE_SECURE: z.stringbool().default(false),
+  /** Modèle de l'agent enquêteur. Vide : l'enquête est désactivée, rien n'est jamais envoyé. */
+  INVESTIGATOR_MODEL: z.string().default(''),
+  /** Vide : l'API de Claude, payante. Sinon un serveur compatible, comme Ollama (http://127.0.0.1:11434). */
+  INVESTIGATOR_URL: z.union([z.literal(''), z.url()]).default(''),
+  /** Taille de lecture, en jetons, à partir de laquelle l'enquêteur doit conclure. */
+  INVESTIGATOR_CONTEXT: z.coerce.number().int().positive().default(100_000),
+  ANTHROPIC_API_KEY: z.string().default(''),
+}).refine((c) => !c.INVESTIGATOR_MODEL || c.INVESTIGATOR_URL || c.ANTHROPIC_API_KEY, {
+  message: 'L’enquêteur demande ANTHROPIC_API_KEY (Claude) ou INVESTIGATOR_URL (modèle local).',
 });
 
 export type Config = z.infer<typeof schema>;
