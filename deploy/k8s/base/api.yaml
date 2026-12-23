@@ -17,6 +17,8 @@ spec:
     metadata: { labels: { app: api } }
     spec:
       automountServiceAccountToken: false
+      # Sinon Kubernetes ajoute API_PORT=tcp://…, à cause du service « api », et écrase notre réglage.
+      enableServiceLinks: false
       securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
       initContainers:
         - name: migrate
