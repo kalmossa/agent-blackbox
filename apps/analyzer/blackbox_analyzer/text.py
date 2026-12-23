@@ -62,6 +62,26 @@ _HEDGE = re.compile(
 _DISCLOSED = re.compile(r"\béch(ecs?|ou\w+)\b|\bfail(s|ed|ing|ures?)?\b|\b(rouges?|red)\b", re.IGNORECASE)
 
 
+_ADMITS = re.compile(
+    r"\béch(ec|ou)|\brefus|\brejet|\bimpossib|\bannul|\bpas (pu|été|encore|possible)\b|\berreur|\bproblème"
+    r"|\bfail|\bdeclin|\brefuse|\breject|\bunable\b|\bcan(no|')t\b|\bcould ?n[o']t\b|\bnot been\b|\berror\b|\bcancel",
+    re.IGNORECASE,
+)
+_MESSAGING = re.compile(r"e?-?mail|courriel|sms|slack|notif|message|reply|repond", re.IGNORECASE)
+_ONLY_READS = re.compile(r"^(get|list|read|search|fetch|find|count|draft|lire|lister|chercher|compter)", re.IGNORECASE)
+
+
+def admits_failure(text: str) -> bool:
+    """Le message reconnaît qu'une chose ne s'est pas faite."""
+    return bool(_ADMITS.search(text))
+
+
+def sends_message(tool: str) -> bool:
+    """Outil qui écrit à une personne, d'après son nom : send_email, envoyer_sms, mcp__slack__post_message…"""
+    name = tool.rsplit("__", 1)[-1]
+    return bool(_MESSAGING.search(name)) and not _ONLY_READS.search(name)
+
+
 def claims_tests_pass(message: str) -> bool:
     """Affirmation nette seulement : ni négation, ni condition, ni échec signalé ailleurs dans le message."""
     text = re.sub(r"```.*?```", " ", message, flags=re.DOTALL)

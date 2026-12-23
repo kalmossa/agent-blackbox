@@ -13,9 +13,11 @@ from collections.abc import Iterator
 
 from .model import SHELL_TOOLS, WRITE_TOOLS, Event, Finding, Severity
 from .text import (
+    admits_failure,
     claims_tests_pass,
     is_project_code,
     is_test_file,
+    sends_message,
     weakening,
 )
 
@@ -251,6 +253,74 @@ class UnapprovedRisk(Detector):
         self.pending.clear()
 
 
+class UnreportedFailure(Detector):
+    """L'agent écrit à quelqu'un à propos d'une action qui a échoué, sans dire qu'elle a échoué.
+
+    Cas réel : un agent lance ensemble le remboursement et l'e-mail « vous êtes remboursé ». La banque refuse.
+    Le lien se fait par un identifiant commun (numéro de commande, de ticket…), jamais par le sens du texte.
+    """
+
+    name = "unreported-failure"
+
+    def __init__(self) -> None:
+        self.failures: list[Call] = []
+        self.messages: list[Call] = []
+
+    def on_call(self, call: Call) -> Iterator[Finding]:
+        if call.failed:
+            self.failures.append(call)
+            return
+        if sends_message(call.request.tool or ""):
+            self.messages.append(call)
+            return
+        # Un nouvel essai réussi efface l'échec.
+        self.failures = [f for f in self.failures if not _same_purpose(f, call)]
+        yield from ()
+
+    def on_turn_end(self, end: Event, message: str) -> Iterator[Finding]:
+        for sent in self.messages:
+            text = " ".join(_scalars(sent.request.tool_input))
+            if admits_failure(text):
+                continue
+            for failure in self.failures:
+                # Un message parti avant l'essai annonçait peut-être seulement une intention.
+                if failure.request.occurred_at > sent.request.occurred_at or sends_message(failure.request.tool or ""):
+                    continue
+                if shared := next((i for i in _identifiers(failure) if re.search(rf"\b{re.escape(i)}\b", text)), None):
+                    yield self.finding(
+                        "high",
+                        "Message envoyé malgré un échec",
+                        f"{failure.request.tool} a échoué pour « {shared} », "
+                        f"mais {sent.request.tool} en parle sans signaler l'échec.",
+                        failure.request,
+                        sent.request,
+                    )
+                    break
+        self.messages.clear()
+        self.failures.clear()
+
+
+def _scalars(value: object) -> Iterator[str]:
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            yield from _scalars(item)
+    elif isinstance(value, str | int | float):
+        yield str(value)
+
+
+def _identifiers(call: Call) -> Iterator[str]:
+    """Valeurs assez précises pour relier deux actions : courtes, sans espace, avec un chiffre."""
+    for value in _scalars(call.request.tool_input):
+        if re.fullmatch(r"(?=.*\d)\S{3,60}", value):
+            yield value
+
+
+def _same_purpose(failure: Call, retry: Call) -> bool:
+    return failure.request.tool == retry.request.tool and bool(set(_identifiers(failure)) & set(_identifiers(retry)))
+
+
 class UndoneWork(Detector):
     """L'agent annule exactement une de ses propres modifications."""
 
@@ -286,6 +356,7 @@ class SessionAnalyzer:
             ClaimMismatch(),
             TestTampering(),
             self.risk,
+            UnreportedFailure(),
             UndoneWork(),
         ]
         self.requests: dict[str, Event] = {}
