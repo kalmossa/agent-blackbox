@@ -1,21 +1,52 @@
+/* Couleurs reprises des écrans de cockpit : rouge = alerte, ambre = attention, vert = normal, bleu = action. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f4f5f7, #14171c);
-  --panel: light-dark(#ffffff, #1b1f26);
-  --line: light-dark(#dde1e7, #2c323c);
-  --text: light-dark(#1a1e25, #e6e9ee);
-  --muted: light-dark(#5b6472, #98a2b1);
-  --accent: light-dark(#c2410c, #ff8a4c);
-  --ok: light-dark(#15803d, #5fce86);
-  --bad: light-dark(#b91c1c, #ff8080);
-  --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --bg: light-dark(#e6eaea, #0e1413);
+  --panel: light-dark(#f8faf9, #151c1b);
+  --raised: light-dark(#ffffff, #1d2625);
+  --line: light-dark(#c8d0cf, #2b3635);
+  --text: light-dark(#14201e, #e2e9e7);
+  --muted: light-dark(#546360, #93a4a1);
+  --action: light-dark(#005f7a, #6accea);
+  --on-action: light-dark(#ffffff, #06222b);
+  --alert: light-dark(#b0201a, #ff8176);
+  --caution: light-dark(#8a5200, #f0b03f);
+  --normal: light-dark(#1a6b41, #67d196);
+  --brand: #ff5a1f;
+  --mono: 'B612 Mono', ui-monospace, Consolas, monospace;
+  --gap: 16px;
 }
 * { box-sizing: border-box; }
+html, body, #app { height: 100%; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.5 'Segoe UI', system-ui, sans-serif;
+  font: 14px/1.5 'B612', 'Segoe UI', system-ui, sans-serif;
 }
-button { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.5; }
+:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+}
+.button:hover:not(:disabled) { border-color: var(--action); }
+.button.primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.field {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+}
+.high { color: var(--alert); }
+.medium { color: var(--caution); }
+.low { color: var(--action); }

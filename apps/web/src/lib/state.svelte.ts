@@ -1,0 +1,80 @@
+import {
+  type AgentEvent, type Approval, type Finding, listApprovals, listPolicies, listSessions, type Policy,
+  type Session, subscribe,
+} from './api';
+
+const FLUSH_MS = 150;
+
+/** État partagé de l'application, tenu à jour par le direct. */
+class Store {
+  sessions = $state.raw<Session[]>([]);
+  approvals = $state.raw<Approval[]>([]);
+  policies = $state.raw<Policy[]>([]);
+  connected = $state(false);
+  loaded = $state(false);
+  error = $state('');
+  now = $state(Date.now());
+
+  readonly pending = $derived(
+    this.approvals.filter((a) => a.status === 'PENDING' && Date.parse(a.expiresAt) > this.now),
+  );
+
+  /** Abonnés au contenu d'une session : la vue ouverte. */
+  private readonly viewers = new Set<(events: AgentEvent[], findings: Finding[]) => void>();
+  private events: AgentEvent[] = [];
+  private findings: Finding[] = [];
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  start(): () => void {
+    void this.refresh();
+    const clock = setInterval(() => (this.now = Date.now()), 1000);
+    const close = subscribe({
+      event: (event) => this.queue(() => this.events.push(event)),
+      finding: (finding) => this.queue(() => this.findings.push(finding)),
+      approval: (approval) => {
+        this.approvals = [approval, ...this.approvals.filter((a) => a.id !== approval.id)];
+      },
+      open: () => {
+        this.connected = true;
+        void this.refresh();
+      },
+      down: () => (this.connected = false),
+    });
+    return () => {
+      clearInterval(clock);
+      clearTimeout(this.timer);
+      close();
+    };
+  }
+
+  watch(viewer: (events: AgentEvent[], findings: Finding[]) => void): () => void {
+    this.viewers.add(viewer);
+    return () => this.viewers.delete(viewer);
+  }
+
+  async refresh() {
+    try {
+      [this.sessions, this.approvals, this.policies] = await Promise.all([
+        listSessions(), listApprovals(), listPolicies(),
+      ]);
+      this.loaded = true;
+      this.error = '';
+    } catch {
+      this.error = 'L’API ne répond pas. Vérifie que Docker et « npm run dev:api » tournent.';
+    }
+  }
+
+  /** Un import envoie des milliers de messages : on les traite par paquets. */
+  private queue(add: () => void) {
+    add();
+    this.timer ??= setTimeout(() => {
+      this.timer = undefined;
+      const [events, findings] = [this.events, this.findings];
+      [this.events, this.findings] = [[], []];
+      for (const viewer of this.viewers) viewer(events, findings);
+      listSessions().then((sessions) => (this.sessions = sessions), () => {});
+    }, FLUSH_MS);
+  }
+}
+
+export const store = new Store();
