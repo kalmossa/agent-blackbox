@@ -3,6 +3,7 @@
   import {
     ApiError, getInvestigator, type Investigation, type Investigator, listInvestigations, type Proof, startInvestigation,
   } from './api';
+  import { DEMO } from './demo';
   import { count, date, short } from './format';
   import { store } from './state.svelte';
 
@@ -123,7 +124,9 @@
         <input class="field" bind:value={question} placeholder={DEFAULT} aria-label="Question à l’enquêteur" maxlength="500" />
         <button class="button" disabled={sending}>Enquêter</button>
         <p class="muted small">
-          {local
+          {DEMO
+            ? 'Enquête faite par un vrai modèle local, enregistrée puis rejouée ici.'
+            : local
             ? 'Modèle local : rien ne quitte cette machine.'
             : `Des extraits de la session seront envoyés à ${investigator.destination}.`}
         </p>

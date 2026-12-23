@@ -8,6 +8,7 @@
   import Rules from './lib/Rules.svelte';
   import SessionList from './lib/SessionList.svelte';
   import SessionView from './lib/SessionView.svelte';
+  import { DEMO, Guide } from './lib/demo';
   import { store } from './lib/state.svelte';
 
   // Adresses : #/s/<session>/<événement>, #/validations, #/regles, #/acces, #/compte
@@ -59,13 +60,16 @@
       {#if operator}<a href="#/acces" aria-current={page === 'acces' ? 'page' : undefined}>Accès</a>{/if}
     </nav>
     <span class={['live', { on: store.connected }]}>{store.connected ? 'En direct' : 'Hors ligne'}</span>
+    {#if !DEMO}
     <a class="account" href="#/compte" aria-current={page === 'compte' ? 'page' : undefined} aria-label={`Compte de ${store.user.name}`}>
       <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
         <circle cx="10" cy="6.5" r="3.5" fill="currentColor" /><path d="M3 18a7 7 0 0 1 14 0z" fill="currentColor" />
       </svg>
       <span>{store.user.name}</span>
     </a>
+    {/if}
   </header>
+  {#if Guide}<Guide />{/if}
   {/if}
 
   {#if store.user?.totpMissing && page !== 'compte'}
