@@ -10,7 +10,8 @@ import { metrics } from '../metrics.js';
 import { PrismaService } from '../prisma.service.js';
 import { Live } from '../stream/live.js';
 import { DEFAULT_QUESTION, investigate, InvestigationError } from './agent.js';
-import { type Entry, Evidence, type Lead, type Payload } from './evidence.js';
+import type { Evidence } from './evidence.js';
+import { EvidenceService } from './evidence.service.js';
 import { createModel } from './model.js';
 
 const TIMEOUT_MS = 10 * 60_000;
@@ -29,6 +30,7 @@ export class InvestigationService implements OnApplicationBootstrap, OnModuleDes
     @Inject(CONFIG) private readonly config: Config,
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(Live) private readonly live: Live,
+    @Inject(EvidenceService) private readonly evidence: EvidenceService,
   ) {}
 
   /** Une enquête coupée par un arrêt ne reprend pas : on le dit, plutôt que de la laisser « en cours ». */
@@ -74,17 +76,13 @@ export class InvestigationService implements OnApplicationBootstrap, OnModuleDes
       finish();
     };
     try {
-      const entries = await this.entries(tenantId, sessionId);
-      const leads = await this.prisma.finding.findMany({
-        where: { tenantId, sessionId },
-        orderBy: { occurredAt: 'asc' },
-        select: { title: true, detail: true, eventIds: true },
-      });
+      const evidence = await this.evidence.open(tenantId, sessionId);
+      if (!evidence) throw new NotFoundException();
       const row = await this.prisma.investigation.create({
         data: { id: randomUUID(), tenantId, sessionId, question, requestedBy, model: this.config.INVESTIGATOR_MODEL },
       });
       this.publish(row);
-      void this.run(row, entries, leads, abort.signal)
+      void this.run(row, evidence, abort.signal)
         .catch((error) => this.logger.error(error))
         .finally(release);
       return toInvestigationDto(row);
@@ -94,30 +92,7 @@ export class InvestigationService implements OnApplicationBootstrap, OnModuleDes
     }
   }
 
-  private async entries(tenantId: string, sessionId: string): Promise<Entry[]> {
-    const session = await this.prisma.session.findUnique({
-      where: { tenantId_id: { tenantId, id: sessionId } },
-      select: {
-        events: {
-          orderBy: { offset: 'asc' },
-          select: { id: true, type: true, tool: true, toolUseId: true, summary: true, risks: true },
-        },
-      },
-    });
-    if (!session) throw new NotFoundException();
-    return session.events as Entry[];
-  }
-
-  private async run(row: Investigation, entries: Entry[], leads: Lead[], stopped: AbortSignal) {
-    const { tenantId, sessionId } = row;
-    // Le tenant et la session sont fixés ici : aucun outil ne permet au modèle d'en choisir d'autres.
-    const evidence = new Evidence(entries, async (ids) => {
-      const events = await this.prisma.event.findMany({
-        where: { tenantId, sessionId, id: { in: ids } },
-        select: { id: true, payload: true },
-      });
-      return new Map(events.map((e) => [e.id, e.payload as Payload]));
-    }, leads);
+  private async run(row: Investigation, evidence: Evidence, stopped: AbortSignal) {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const trail: Prisma.JsonObject[] = [];
     let data: Prisma.InvestigationUpdateInput;
