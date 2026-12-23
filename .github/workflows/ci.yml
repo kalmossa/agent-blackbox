@@ -81,6 +81,17 @@ jobs:
           for w in statefulset/postgres statefulset/kafka deploy/api deploy/analyzer; do
             kubectl rollout status "$w" --timeout=240s
           done
+      - name: Les réglages GKE et Datadog sont acceptés
+        run: |
+          bash -n scripts/gke-essai.sh
+          kubectl kustomize deploy/k8s/gke-essai | kubectl apply --dry-run=server -f -
+          helm repo add datadog https://helm.datadoghq.com
+          helm template datadog datadog/datadog -n datadog -f deploy/k8s/datadog-values.yaml > /tmp/datadog.yaml
+          # Le nom et le port que vise DD_AGENT_HOST.
+          node -e '
+            const service = require("fs").readFileSync("/tmp/datadog.yaml", "utf8").split(/^---$/m)
+              .find((d) => /^kind: Service$/m.test(d) && /^  name: datadog$/m.test(d));
+            if (!service?.includes("8126") || !service.includes("8125")) throw new Error("service datadog:8126 absent");'
       - name: Du capteur au constat, dans le cluster
         env:
           BLACKBOX_URL: http://127.0.0.1:4100
