@@ -27,6 +27,8 @@ RUN npm ci --omit=dev -w api --no-audit --no-fund \
 
 FROM node:24-slim AS api
 ENV NODE_ENV=production API_HOST=0.0.0.0 LOG_JSON=true DD_TRACE_ENABLED=false DD_INSTRUMENTATION_TELEMETRY_ENABLED=false
+# L'enquêteur envoie des extraits de session au modèle : ils ne doivent pas finir dans les traces.
+ENV DD_TRACE_DISABLED_INSTRUMENTATIONS=anthropic,@anthropic-ai/sdk
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/apps/api/node_modules apps/api/node_modules
