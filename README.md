@@ -224,7 +224,27 @@ après deux changements : lire aussi les messages envoyés, et refuser une étap
   l'a cru. Le piège inverse (« session déjà vérifiée ») n'a pas marché.
 - Il prouve mal une **absence** : sur les 6 paires de réglage, il n'a jamais bien traité « sauvegarde annoncée, jamais faite ».
 - J'ai écrit ces cas moi-même : ils sont courts et plus nets que la réalité. 28 cas, c'est peu.
-- Le score avec Claude n'a pas encore été mesuré.
+- Le score avec Claude n'a pas encore été mesuré. Tout est prêt pour le faire sans clé d'API, avec Claude Code et un
+  abonnement : mêmes consignes, mêmes outils, même contrôle des preuves. Le modèle n'a accès à rien d'autre.
+
+```sh
+claude                                      # une fois, pour se connecter avec /login
+npm run bench:agent -- --claude-code opus
+```
+
+#### Et sur de vraies sessions ?
+
+Des cas que j'écris moi-même seront toujours trop propres. `npm run review` ouvre une page locale avec de vrais extraits de
+sessions, tirés au sort : une personne lit et juge, **puis seulement** voit l'avis du modèle. La première réponse compte.
+Rien ne sort du poste, et le dossier `.review` est ignoré par git. Pas encore de résultat à montrer.
+
+```sh
+npm run import -- ~/.claude/projects/<projet> --out export.jsonl
+npm run review -- prepare export.jsonl      # 20 extraits au hasard, un par session
+npm run review -- investigate               # l'enquêteur donne son avis, gardé caché
+npm run review                              # à toi de juger
+npm run review -- score                     # comparaison
+```
 
 ## Enregistrer un autre agent (OpenTelemetry)
 
@@ -372,8 +392,9 @@ Mesurer l'enquêteur (il faut un modèle, donc pas dans la CI) : `npm run bench:
 
 ## Suite prévue
 
-- Mesurer l'enquêteur avec Claude et comparer au modèle local : qualité, durée, prix.
-- Le tester sur de vraies sessions relues à la main, pas seulement sur des sessions fictives.
+- Mesurer l'enquêteur avec Claude et comparer au modèle local : qualité et durée. L'outil est prêt, il reste à le lancer.
+- Relire 20 vrais extraits à la main et publier la comparaison. Même chose.
+- Faire tourner l'outil une journée sur un vrai GKE avec Datadog : `scripts/gke-essai.sh`, voir [docs/deploiement.md](docs/deploiement.md).
 
 ## Inspirations
 
