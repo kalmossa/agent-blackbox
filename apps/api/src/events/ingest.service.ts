@@ -1,5 +1,6 @@
 import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { Journal } from '../journal/journal.js';
+import { metrics } from '../metrics.js';
 import { PolicyService, type Settings, type Verdict } from '../policies/policy.service.js';
 import type { IncomingEvent, JournalEvent } from './event.schema.js';
 import { redact } from './redact.js';
@@ -17,6 +18,7 @@ export class IngestService {
     const settings = await this.policies.settings(tenantId);
     const ingested = incoming.map((event) => this.prepare(tenantId, event, settings));
     await this.append(ingested.map((i) => i.event));
+    metrics.events(ingested.length);
     return ingested;
   }
 

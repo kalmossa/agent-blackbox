@@ -7,6 +7,7 @@ import type { IncomingEvent, JournalEvent } from '../events/event.schema.js';
 import { IngestService } from '../events/ingest.service.js';
 import { summarize } from '../events/summary.js';
 import type { Approval, Prisma } from '../generated/prisma/client.js';
+import { metrics } from '../metrics.js';
 import { PrismaService } from '../prisma.service.js';
 import { Live } from '../stream/live.js';
 
@@ -39,7 +40,9 @@ export class ApprovalService {
     }
     if (verdict.action !== 'ask') return { decision: 'none', reason: '' };
 
+    const askedAt = Date.now();
     const { status, decidedBy } = await this.waitForHuman(event);
+    metrics.approvalWait(Date.now() - askedAt);
     const decision: Decision =
       status === 'ALLOWED'
         ? { decision: 'allow', reason: `Autorisé par ${decidedBy} : ${titles}.` }
@@ -98,6 +101,7 @@ export class ApprovalService {
   }
 
   private record(request: JournalEvent, { decision, reason }: Decision, decidedBy: string) {
+    metrics.decision(decision);
     return this.ingest.append([
       {
         ...request,
