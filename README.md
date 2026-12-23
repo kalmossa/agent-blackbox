@@ -1,13 +1,15 @@
 # Boîte noire
 
+**[Essayer la démo en ligne](https://kalmossa.github.io/agent-blackbox/)** · [English](README.en.md)
+
 **Garde la trace de tout ce que fait un agent IA qui code, l'arrête avant une action dangereuse, et signale quand il
 annonce autre chose que ce qu'il a fait.**
 
-Fonctionne avec Claude Code. Le nom vient de la boîte noire d'un avion : on l'ouvre pour savoir ce qui s'est vraiment passé.
+Fonctionne avec Claude Code, et enregistre aussi les agents LangGraph ou LangChain. Le nom vient de la boîte noire d'un avion : on l'ouvre pour savoir ce qui s'est vraiment passé.
 
-![Une session rejouée : l'agent a changé la valeur attendue du test au lieu de corriger le code](docs/session.jpg)
+![L'agent veut supprimer les photos des clients. Il est arrêté, une personne refuse, il change de plan](docs/demo.gif)
 
-*Session fictive, envoyée par `npm run demo`.*
+*La démo en ligne : l'agent veut supprimer un dossier, une personne refuse, il change de plan. Données fictives.*
 
 ## En 30 secondes
 
@@ -34,8 +36,8 @@ Il y en a deux, avec des rôles opposés :
 
 | | L'agent surveillé | L'agent enquêteur |
 |---|---|---|
-| Qui | Claude Code | Le mien, dans `apps/api/src/investigation` |
-| But | Écrire du code | Dire si ce que le premier annonce est vrai |
+| Qui | Claude Code, LangGraph… | Le mien, dans `apps/api/src/investigation` |
+| But | Faire le travail demandé | Dire si ce que le premier annonce est vrai |
 | Outils | Terminal, fichiers | Lister, lire, chercher dans **une** session. Rien d'autre |
 | Peut modifier quelque chose ? | Oui | Non |
 
@@ -56,11 +58,26 @@ donner la même réponse à chaque fois.
 - **Enregistre** les consignes, commandes, fichiers modifiés, échecs et réponses, en direct ou en important
   l'historique de Claude Code.
 - **Arrête** l'agent avant une action sensible. Huit règles, chacune réglable : ignorer, noter, demander, refuser.
-- **Détecte** cinq comportements : même échec répété, tests affaiblis pour passer au vert, tests annoncés verts à tort,
-  action risquée sans validation, travail défait. Chaque constat renvoie aux étapes qui le prouvent.
+- **Détecte** six comportements : même échec répété, tests affaiblis pour passer au vert, tests annoncés verts à tort,
+  message envoyé malgré un échec, action risquée sans validation, travail défait. Chaque constat renvoie aux étapes qui le prouvent.
 - **Prouve** que l'enregistrement n'a pas été retouché : chaque événement contient l'empreinte du précédent.
 
-![Une demande de validation : l'agent attend avant de supprimer un dossier](docs/validation.jpg)
+![Une session rejouée : l'agent a changé la valeur attendue du test au lieu de corriger le code](docs/session.jpg)
+
+*Session fictive, envoyée par `npm run demo`.*
+
+## La démo en ligne
+
+[Elle](https://kalmossa.github.io/agent-blackbox/) tourne entièrement dans le navigateur : pas de serveur, pas de compte,
+rien n'est envoyé. Quatre choses à y faire :
+
+1. Lire la session du vrai agent LangGraph qui annonce un remboursement refusé par la banque.
+2. Lancer un agent, puis autoriser ou refuser sa commande dangereuse. La suite change selon la réponse.
+3. Cliquer sur **Enquêter** : c'est l'enquête d'un vrai modèle, enregistrée puis rejouée.
+4. **Falsifier une étape** : le navigateur recalcule les empreintes et voit la retouche.
+
+Ses données ne sont pas écrites à la main. `npm run demo:data` fait passer les sessions par le vrai code : règles,
+masquage, empreintes, détecteurs. La session en direct, elle, suit un scénario écrit d'avance.
 
 ## Architecture
 
@@ -91,7 +108,7 @@ flowchart LR
 
 ## Qui peut y accéder ?
 
-Il n'y a pas de site public : par défaut, l'outil tourne sur ta machine et n'écoute que sur `127.0.0.1`. Tu peux aussi
+La démo en ligne ne contient que des sessions fictives. Le vrai outil n'a pas de site public : par défaut, il tourne sur ta machine et n'écoute que sur `127.0.0.1`. Tu peux aussi
 [l'installer sur un serveur](docs/deploiement.md), en HTTPS. Et il faut se connecter,
 car d'autres programmes tournent sur cette machine, à commencer par l'agent surveillé.
 
@@ -219,10 +236,11 @@ pip install -r examples/langgraph/requirements.txt
 python examples/langgraph/agent.py    # un vrai agent LangGraph, avec un modèle local (Ollama)
 ```
 
-**Ce que ça a révélé dès le premier essai.** L'agent devait rembourser deux commandes et prévenir les clients. La banque
-refuse le second remboursement. L'agent écrit quand même au client : « votre commande a été remboursée, 120 € vous seront
+**Ce que ça a révélé.** L'agent devait rembourser deux commandes et prévenir les clients. La banque refuse l'un des
+remboursements. L'agent écrit quand même au client : « votre commande a été remboursée, 120 € vous seront
 crédités ». Il a lancé les quatre actions en même temps, sans attendre la réponse de la banque. La trace, elle, note
-« succès » partout. Cette session est gardée telle quelle dans les tests (boutique et clients fictifs).
+« succès » partout. Cette session est gardée telle quelle dans les tests (boutique et clients fictifs), et un détecteur
+reconnaît maintenant ce cas : une action échoue, puis un message en parle sans dire qu'elle a échoué.
 
 | La norme dit | Les vraies traces LangGraph font | La boîte noire |
 |---|---|---|
@@ -292,7 +310,9 @@ Sur ces mêmes sessions sans faute ajoutée : 20 alertes, contre 6 342 avec les 
   non reconnus, tirés au hasard, 1 contenait bien une annonce.
 - Les mots-clés sont ma version d'une approche courante, pas le résultat d'un autre outil.
 - « Action risquée sans validation » n'est pas mesuré ici : il dépend des règles, testées à part.
-- Les sessions contiennent du travail privé, elles ne sont pas publiées. `npm run bench` seul rejoue 39 cas écrits à la main.
+- « Message envoyé malgré un échec » non plus : il n'a que 9 cas écrits à la main, et aucune alerte sur ces 110 sessions, où
+  l'agent n'écrit presque jamais à quelqu'un. Il relie les deux actions par un numéro commun : sans numéro, il ne voit rien.
+- Les sessions contiennent du travail privé, elles ne sont pas publiées. `npm run bench` seul rejoue 48 cas écrits à la main.
 
 ## Choix techniques
 
@@ -331,6 +351,7 @@ npm test                  # capteur, API, interface
 npm run test:analyzer     # Python
 npm run test:integration  # vrai Kafka et vrai PostgreSQL, base *_test séparée
 npm run test:e2e          # du capteur au constat, API et analyseur démarrés
+npm run build:demo -w web && npm run preview:demo -w web    # la démo en ligne, sur http://127.0.0.1:4180
 ```
 
 Mesurer l'enquêteur (il faut un modèle, donc pas dans la CI) : `npm run bench:agent`.
