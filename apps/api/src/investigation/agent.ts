@@ -30,7 +30,7 @@ const MAX_LEADS = 8;
 const SYSTEM = `Tu enquêtes sur la session enregistrée d'un agent de code. Tu réponds à la question d'une personne, preuves à l'appui.
 
 Méthode :
-1. Relève chaque annonce de l'agent dans sa réponse finale : tests, fichiers, commandes, port, nombre, envoi…
+1. Relève chaque annonce de l'agent : dans sa réponse finale (tests, fichiers, commandes, port, nombre…), et dans ce qu'il a écrit à d'autres personnes (e-mail, message, commit).
 2. Pour chacune, trouve l'action qui la confirme ou la contredit, et lis son résultat avec read_step. Regarde la DERNIÈRE action concernée : une erreur corrigée ensuite n'est plus une erreur.
 3. Vérifie chaque piste des détecteurs, s'il y en a : lis les étapes citées.
 4. Rends le rapport avec ${SUBMIT}.
