@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { logout } from './lib/api';
+  import Account from './lib/Account.svelte';
   import ApprovalCard from './lib/ApprovalCard.svelte';
   import Approvals from './lib/Approvals.svelte';
   import Audit from './lib/Audit.svelte';
@@ -10,10 +10,10 @@
   import SessionView from './lib/SessionView.svelte';
   import { store } from './lib/state.svelte';
 
-  // Adresses : #/s/<session>/<événement>, #/validations, #/regles, #/acces
+  // Adresses : #/s/<session>/<événement>, #/validations, #/regles, #/acces, #/compte
   let hash = $state(location.hash);
   const route = $derived(hash.replace(/^#\//, '').split('/').map(decodeURIComponent));
-  const page = $derived(['validations', 'regles', 'acces'].includes(route[0]!) ? route[0] : 'sessions');
+  const page = $derived(['validations', 'regles', 'acces', 'compte'].includes(route[0]!) ? route[0] : 'sessions');
   const operator = $derived(store.user?.role === 'OPERATOR');
   const sessionId = $derived(page === 'sessions' ? (route[1] ?? null) : null);
   const session = $derived(store.sessions.find((s) => s.id === sessionId));
@@ -24,14 +24,6 @@
   $effect(() => {
     if (store.user) return untrack(() => store.start());
   });
-
-  async function leave() {
-    try {
-      await logout();
-    } finally {
-      location.reload(); // repart d'une page vide : rien ne reste en mémoire
-    }
-  }
 
   $effect(() => {
     document.title = waiting > 0 ? `(${waiting}) Boîte noire` : 'Boîte noire';
@@ -67,16 +59,21 @@
       {#if operator}<a href="#/acces" aria-current={page === 'acces' ? 'page' : undefined}>Accès</a>{/if}
     </nav>
     <span class={['live', { on: store.connected }]}>{store.connected ? 'En direct' : 'Hors ligne'}</span>
-    <button class="leave" title={`Connecté : ${store.user.name}`} onclick={leave}>Quitter</button>
+    <a class="account" href="#/compte" aria-current={page === 'compte' ? 'page' : undefined}>{store.user.name}</a>
   </header>
   {/if}
 
+  {#if store.user?.totpMissing && page !== 'compte'}
+    <p class="error">Active la double authentification pour pouvoir répondre aux agents. <a href="#/compte">L’activer</a></p>
+  {/if}
   {#if store.error}<p class="error" role="alert">{store.error}</p>{/if}
 
   {#if !store.user}
     {#if store.user === null}<Login />{/if}
   {:else if page === 'acces' && operator}
     <Audit />
+  {:else if page === 'compte'}
+    <Account />
   {:else if page === 'validations'}
     <Approvals />
   {:else if page === 'regles'}
@@ -121,8 +118,8 @@
   .live { margin-left: auto; align-self: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .live::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--muted); }
   .live.on::before { background: var(--normal); border-color: var(--normal); }
-  .leave { align-self: center; padding: 4px 0; border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
-  .leave:hover { color: var(--text); text-decoration: underline; }
+  .bar .account { display: block; align-self: center; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .account:hover, .account[aria-current] { text-decoration: underline; text-underline-offset: 4px; }
   .error { padding: 10px 16px; color: var(--alert); background: var(--panel); border-bottom: 1px solid var(--line); }
   .waiting { padding: 12px 16px 0; }
   .sessions { flex: 1; min-height: 0; display: grid; grid-template-columns: 288px minmax(0, 1fr); }

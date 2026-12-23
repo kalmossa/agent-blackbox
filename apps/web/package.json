@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@fontsource/b612": "^5.3.1",
-    "@fontsource/jetbrains-mono": "^5.3.1"
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "uqr": "^0.1.3"
   }
 }

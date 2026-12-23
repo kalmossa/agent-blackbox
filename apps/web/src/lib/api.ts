@@ -56,11 +56,15 @@ export type Approval = {
 export type Action = 'off' | 'flag' | 'ask' | 'deny';
 export type Policy = { id: string; title: string; description: string; action: Action };
 
-export type User = { name: string; role: 'READER' | 'OPERATOR' };
+export type User = { name: string; role: 'READER' | 'OPERATOR'; totp: boolean; totpMissing: boolean };
 export type AuditEntry = { id: string; at: string; actor: string; action: string; detail: string };
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** « totp » : le mot de passe est bon, il manque le code. */
+    readonly step?: string,
+  ) {
     super(`HTTP ${status}`);
   }
 }
@@ -70,12 +74,20 @@ async function call<T>(path: string, method = 'GET', body?: object): Promise<T> 
     method,
     ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
   });
-  if (!res.ok) throw new ApiError(res.status);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { step?: string };
+    throw new ApiError(res.status, body.step);
+  }
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
 const enc = encodeURIComponent;
-export const login = (name: string, password: string) => call<User>('auth/login', 'POST', { name, password });
+export const login = (name: string, password: string, code?: string) =>
+  call<User>('auth/login', 'POST', { name, password, code });
+export const startTotp = (password: string) =>
+  call<{ secret: string; uri: string }>('auth/totp/start', 'POST', { password });
+export const confirmTotp = (code: string) =>
+  call<{ recoveryCodes: string[] }>('auth/totp/confirm', 'POST', { code });
 export const logout = () => call<void>('auth/logout', 'POST');
 export const me = () => call<User>('auth/me');
 export const listAudit = () => call<AuditEntry[]>('audit');
