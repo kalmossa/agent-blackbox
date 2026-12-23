@@ -38,6 +38,14 @@ services:
       timeout: 10s
       retries: 20
 
+  analyzer:
+    build: apps/analyzer
+    environment:
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      kafka: { condition: service_healthy }
+    restart: unless-stopped
+
 volumes:
   pg:
   kafka:
