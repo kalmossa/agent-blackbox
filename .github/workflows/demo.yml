@@ -1,0 +1,45 @@
+# Publie la démo en ligne. À activer une fois : Settings, Pages, Source « GitHub Actions ».
+name: demo
+on:
+  push:
+    branches: [main]
+    paths: ['apps/web/**', 'apps/api/src/projection/chain-content.ts', '.github/workflows/demo.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -w web
+      - run: npm run build:demo -w web
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/web/dist-demo
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v5
