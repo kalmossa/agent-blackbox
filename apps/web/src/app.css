@@ -24,12 +24,12 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 14px/1.5 'B612', 'Segoe UI', system-ui, sans-serif;
-  /* « != » doit rester « != ». */
-  font-variant-ligatures: none;
 }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { line-height: 1.25; text-wrap: balance; }
 button, input, select { font: inherit; color: inherit; }
+/* « == » doit rester « == ». Le raccourci « font » remet les ligatures, d’où !important. */
+* { font-variant-ligatures: none !important; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
