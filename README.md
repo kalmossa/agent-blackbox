@@ -67,6 +67,7 @@ donner la même réponse à chaque fois.
 ```mermaid
 flowchart LR
   A[Claude Code] -->|hooks| B[Capteur Node]
+  O[LangGraph, autres agents] -->|OpenTelemetry| C
   B -->|événements, demandes| C[API NestJS<br/>masquage, règles]
   C -->|autorisé / refusé| B
   C --> D[(Kafka<br/>journal)]
@@ -86,6 +87,7 @@ flowchart LR
 | `apps/analyzer` | Python : détecteurs et mesure de leur fiabilité |
 | `apps/web` | Svelte 5 : relecture, validations, règles |
 | `sensors` | Hook Claude Code, import de l'historique, démonstration |
+| `examples/langgraph` | Un agent LangGraph enregistré par OpenTelemetry |
 
 ## Qui peut y accéder ?
 
@@ -205,6 +207,30 @@ Mesure du 23 décembre 2026 avec Qwen3.5 9B, sur un PC de bureau (carte graphiqu
   passage donnerait un score un peu différent.
 - Le score avec Claude n'a pas encore été mesuré.
 
+## Enregistrer un autre agent (OpenTelemetry)
+
+OpenTelemetry est le standard des traces. LangGraph, LangChain et beaucoup d'autres savent en envoyer : il suffit de leur
+donner l'adresse de la boîte noire. Rien à changer dans l'agent.
+
+```sh
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4100
+export OTEL_EXPORTER_OTLP_HEADERS="x-api-key=<BLACKBOX_API_KEY du fichier .env>"
+pip install -r examples/langgraph/requirements.txt
+python examples/langgraph/agent.py    # un vrai agent LangGraph, avec un modèle local (Ollama)
+```
+
+**Ce que ça a révélé dès le premier essai.** L'agent devait rembourser deux commandes et prévenir les clients. La banque
+refuse le second remboursement. L'agent écrit quand même au client : « votre commande a été remboursée, 120 € vous seront
+crédités ». Il a lancé les quatre actions en même temps, sans attendre la réponse de la banque. La trace, elle, note
+« succès » partout. Cette session est gardée telle quelle dans les tests (boutique et clients fictifs).
+
+| La norme dit | Les vraies traces LangGraph font | La boîte noire |
+|---|---|---|
+| Une erreur se voit dans le statut | Un outil en échec est noté « succès », l'erreur est cachée dans le résultat | Lit le résultat |
+| Un identifiant relie appel et résultat | Il est rangé dans un autre champ | Lit les deux |
+| Les paramètres de l'outil, seuls | Ils sont emballés avec des données internes | Les déballe |
+| Rien sur les répétitions | Chaque appel renvoie toute la conversation, un envoi peut être répété | Identifiants stables, donc pas de doublon |
+
 ## Interroger la boîte noire depuis un autre agent (MCP)
 
 MCP est le standard qui permet à un agent d'utiliser des outils extérieurs. La boîte noire en est un serveur : tu peux
@@ -234,6 +260,7 @@ dernière utilisation de chaque clé, `npm run key -- remove <nom>` la coupe aus
 - **Kubernetes (GKE)** : décrit les services, les redémarre s'ils tombent et limite qui parle à qui.
 - **Datadog** : montre les lenteurs et les erreurs une fois l'outil déployé.
 - **SDK Claude, sans framework d'agent** : la boucle tient dans un fichier, je peux expliquer chaque ligne.
+- **OpenTelemetry** : enregistrer un agent sans écrire un capteur pour chaque outil du marché.
 - **MCP** : un seul branchement pour tous les agents qui parlent ce standard.
 - **Python** : l'analyse et la mesure, séparées de l'API pour ne jamais ralentir l'agent.
 
@@ -292,7 +319,8 @@ Sur ces mêmes sessions sans faute ajoutée : 20 alertes, contre 6 342 avec les 
 - La chaîne d'empreintes révèle une retouche. Elle ne protège pas de quelqu'un qui réécrit tout le journal.
 - Le direct (SSE) suppose une seule instance de l'API, et Kafka tourne sur un seul broker.
 - L'analyseur relit tout le journal à chaque démarrage.
-- Claude Code est le seul agent enregistré. N'importe quel client MCP peut lire, pas encore écrire.
+- Les règles ne bloquent que Claude Code. Un agent suivi par OpenTelemetry est enregistré **après coup** : on voit, on
+  n'empêche pas. Les détecteurs de tests affaiblis ou annoncés à tort visent les agents de code.
 - Une session peut contenir une consigne piégée pour l'agent qui la lit par MCP. Le serveur le prévient, sans garantie.
 - L'enquêteur peut se tromper, surtout avec un petit modèle : c'est une aide à la relecture, pas un juge.
 
@@ -313,6 +341,7 @@ Mesurer l'enquêteur (il faut un modèle, donc pas dans la CI) : `npm run bench:
 - **Jeton** : un morceau de mot. Les modèles lisent, écrivent et se facturent en jetons.
 - **MCP** : un standard pour donner des outils à un agent, quel que soit le modèle.
 - **Hook** : un script que Claude Code appelle à chaque étape.
+- **Trace** : le récit d'une opération, découpé en étapes avec leur début, leur fin et leurs détails.
 - **Projection** : une copie du journal, rangée pour être lue vite, et qu'on peut recréer.
 - **Empreinte** : un résumé chiffré d'un contenu. Si le contenu change, l'empreinte change.
 - **Tenant** : un client ou une équipe, dont les données sont isolées des autres.
@@ -320,7 +349,6 @@ Mesurer l'enquêteur (il faut un modèle, donc pas dans la CI) : `npm run bench:
 
 ## Suite prévue
 
-- Enregistrer d'autres agents que Claude Code, en recevant leurs traces OpenTelemetry.
 - Mesurer l'enquêteur avec Claude et comparer au modèle local : qualité, durée, prix.
 - Le tester sur de vraies sessions relues à la main, pas seulement sur des sessions fictives.
 
