@@ -33,7 +33,9 @@ spec:
       containers:
         - name: api
           image: blackbox-api
-          envFrom: [{ secretRef: { name: blackbox } }]
+          envFrom:
+            - secretRef: { name: blackbox }
+            - secretRef: { name: investigator, optional: true } # agent enquêteur, voir docs/deploiement.md
           env: *env
           ports: [{ containerPort: 4100 }]
           readinessProbe:
