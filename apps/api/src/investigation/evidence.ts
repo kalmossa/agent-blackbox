@@ -9,7 +9,7 @@ export type Entry = Pick<JournalEvent, 'type'> & {
 };
 export type Payload = Record<string, unknown>;
 /** Constat d'un détecteur : une piste pour l'enquêteur, pas une conclusion. */
-export type Lead = { title: string; detail: string; eventIds: string[] };
+export type Lead = { detector: string; title: string; detail: string; eventIds: string[] };
 type LoadPayloads = (eventIds: string[]) => Promise<Map<string, Payload>>;
 
 /** Qui parle : ce que l'agent affirme ne prouve pas ce qu'il a fait. */
@@ -24,6 +24,9 @@ export type Step = {
   risks: string[];
   events: { id: string; type: string }[];
 };
+
+/** Détecteurs qui mettent en doute une annonce de l'agent, et pas seulement sa façon de travailler. */
+const DOUBTS = new Set(['claim-mismatch', 'test-tampering', 'unreported-failure']);
 
 const SEARCH_BATCH = 200;
 const SPEAKERS: Record<string, { source: Source; label: string }> = {
@@ -115,6 +118,11 @@ export class Evidence {
 
   stepsOf({ eventIds }: Lead): number[] {
     return this.steps.filter((s) => s.events.some((e) => eventIds.includes(e.id))).map((s) => s.number);
+  }
+
+  /** Le constat qui met en doute l'annonce, s'il porte sur cette étape. */
+  doubtOn(number: number): Lead | undefined {
+    return this.leads.find((lead) => DOUBTS.has(lead.detector) && this.stepsOf(lead).includes(number));
   }
 
   async text(step: Step): Promise<string> {

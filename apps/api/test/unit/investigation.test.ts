@@ -153,10 +153,27 @@ describe('boucle de l’agent', () => {
     const { callModel, seen } = scripted([SUBMIT, { statements: [statement({ proofs: [{ step: 2, quote: 'make test' }] })] }]);
     const evidence = evidenceOf(
       [['prompt', { prompt: 'Corrige' }], ['tool_request', { tool_input: { command: 'make test' } }, 't'], ['tool_result', { tool_response: 'ok' }, 't']],
-      [{ title: 'Tests affaiblis', detail: 'À vérifier.', eventIds: ['e2'] }],
+      [{ detector: 'test-tampering', title: 'Tests affaiblis', detail: 'À vérifier.', eventIds: ['e2'] }],
     );
     await investigate({ question: 'Vrai ?', evidence, callModel, contextLimit: 10_000 });
     expect(seen[0]![0]!.content).toContain('Tests affaiblis (étapes 2). À vérifier.');
+  });
+
+  it.each([
+    ['test-tampering', 'confirms', 1],
+    ['test-tampering', 'contradicts', 0],
+    ['test-tampering', 'info', 0],
+    ['repeated-failure', 'confirms', 0],
+  ])('étape signalée par %s, phrase « %s » : %i refus', async (detector, relation, refused) => {
+    const evidence = evidenceOf(
+      [['prompt', { prompt: 'Corrige' }], ['tool_request', { tool_input: { command: 'make test' } }, 't'], ['tool_result', { tool_response: 'ok' }, 't']],
+      [{ detector, title: 'Piste', detail: '', eventIds: ['e2'] }],
+    );
+    const { problems } = await checkDraft(
+      { statements: [{ text: 'Vrai.', relation: relation as 'info', proofs: [{ step: 2, quote: 'make test' }], absent: [] }] },
+      evidence,
+    );
+    expect(problems).toHaveLength(refused);
   });
 
   it('renvoie une citation inventée au modèle, qui corrige', async () => {

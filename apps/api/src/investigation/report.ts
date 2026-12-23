@@ -72,6 +72,11 @@ export async function checkDraft(draft: Draft, evidence: Evidence): Promise<Chec
     else if (!wrong.length && relation !== 'info' && !absent.length && !checked.some((p) => p.source === 'action')) {
       wrong.push('elle ne cite que des paroles : ajoute un extrait tiré du résultat d’une action');
     }
+    // Un constat peut être infondé, mais une étape suspecte ne peut pas servir de preuve de bonne foi.
+    const doubt = relation === 'confirms' && checked.map((p) => evidence.doubtOn(p.step)).find((lead) => lead);
+    if (doubt) {
+      wrong.push(`elle s'appuie sur une étape signalée par la piste « ${doubt.title} » : choisis contradicts si la piste est fondée, info sinon`);
+    }
     if (wrong.length) problems.push(`Phrase ${i + 1} : ${wrong.join(' ; ')}.`);
     else statements.push({ text, relation, proofs: checked, absent });
   }

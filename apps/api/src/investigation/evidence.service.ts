@@ -21,7 +21,7 @@ export class EvidenceService {
       this.prisma.finding.findMany({
         where: { tenantId, sessionId },
         orderBy: { occurredAt: 'asc' },
-        select: { title: true, detail: true, eventIds: true },
+        select: { detector: true, title: true, detail: true, eventIds: true },
       }),
     ]);
     if (!session) return null;
