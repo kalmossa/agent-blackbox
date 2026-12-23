@@ -149,7 +149,8 @@ export const RULES: readonly Rule[] = [
     id: 'outside-workspace',
     title: 'Écrire hors du projet',
     description: 'Modification d’un fichier en dehors du dossier de la session.',
-    defaultAction: 'ask',
+    // Fréquent et rarement grave : 1,6 % des appels sur 110 sessions réelles. Demander à chaque fois lasserait.
+    defaultAction: 'flag',
     matches: (c) =>
       isWrite(c) && c.file !== null && c.call.cwd !== undefined &&
       !isInside(c.file, c.call.cwd) && !/\/(te?mp|\.claude)\//i.test(c.file),
