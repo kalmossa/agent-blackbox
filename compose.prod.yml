@@ -1,0 +1,51 @@
+# Tout l'outil sur un seul serveur, en HTTPS :
+#   docker compose -f docker-compose.yml -f compose.prod.yml up -d --build --wait
+services:
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+  kafka:
+    ports: !reset []
+    restart: unless-stopped
+
+  migrate:
+    build: { context: ., target: migrate }
+    environment: &app
+      DATABASE_URL: postgresql://blackbox:${POSTGRES_PASSWORD}@postgres:5432/blackbox
+      KAFKA_BROKERS: kafka:9092
+      BLACKBOX_API_KEY: ${BLACKBOX_API_KEY:?lance d'abord npm run setup}
+      TOTP_KEY: ${TOTP_KEY:?lance d'abord npm run setup}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    build: { context: ., target: api }
+    environment:
+      <<: *app
+      COOKIE_SECURE: "true"
+      REQUIRE_TOTP: "true"
+      TRUST_PROXY: "1"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Obtient et renouvelle seul le certificat du domaine donné dans SITE_ADDRESS.
+  caddy:
+    image: caddy:2-alpine
+    command: caddy reverse-proxy --from ${SITE_ADDRESS:-localhost} --to api:4100
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: ["caddy:/data"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  caddy:
