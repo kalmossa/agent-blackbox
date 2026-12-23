@@ -52,6 +52,8 @@ describe('commandes à arrêter', () => {
 
   it('refuse que l’agent se valide lui-même', () => {
     expect(bash('curl -X POST http://127.0.0.1:4100/v1/approvals/1')).toEqual(['guard-tampering']);
+    expect(bash('npm run user -- add complice')).toEqual(['guard-tampering']);
+    expect(bash('node apps/api/dist/cli/user.js passwd elias')).toEqual(['guard-tampering']);
     expect(file('Edit', 'C:\\repo\\.claude\\settings.json')).toEqual(['guard-tampering']);
   });
 });

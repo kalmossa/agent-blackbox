@@ -13,6 +13,8 @@ const schema = z.object({
   APPROVAL_TIMEOUT_MS: z.coerce.number().default(55_000),
   API_PORT: z.coerce.number().default(4100),
   API_HOST: z.string().default('127.0.0.1'),
+  /** À activer derrière HTTPS : le cookie de connexion ne part alors jamais en clair. */
+  COOKIE_SECURE: z.stringbool().default(false),
 });
 
 export type Config = z.infer<typeof schema>;

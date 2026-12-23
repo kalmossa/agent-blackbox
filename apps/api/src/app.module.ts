@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ApprovalService } from './approvals/approval.service.js';
 import { ApprovalsController } from './approvals/approvals.controller.js';
+import { AuditService } from './audit/audit.service.js';
+import { AuthController } from './auth/auth.controller.js';
+import { AuthService } from './auth/auth.service.js';
 import { CONFIG, loadConfig } from './config.js';
 import { EventsController } from './events/events.controller.js';
 import { IngestService } from './events/ingest.service.js';
@@ -17,6 +20,7 @@ import { Live } from './stream/live.js';
 
 @Module({
   controllers: [
+    AuthController,
     EventsController,
     ApprovalsController,
     PoliciesController,
@@ -26,6 +30,8 @@ import { Live } from './stream/live.js';
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
     PrismaService,
+    AuditService,
+    AuthService,
     Journal,
     Live,
     PolicyService,

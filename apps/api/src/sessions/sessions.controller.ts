@@ -8,20 +8,22 @@ import {
   Sse,
   UseGuards,
 } from '@nestjs/common';
-import { filter, interval, map, merge, type Observable } from 'rxjs';
-import { ApiKeyGuard, RequireRole, TenantId } from '../auth/api-key.guard.js';
+import { filter, interval, map, merge, type Observable, switchMap, takeWhile } from 'rxjs';
+import { AccessGuard, CurrentActor, Require, TenantId } from '../auth/access.guard.js';
+import { type Actor, AuthService } from '../auth/auth.service.js';
 import { PrismaService } from '../prisma.service.js';
 import { verifyChain } from '../projection/chain.js';
 import { eventListSelect, toEventDto } from '../projection/event.dto.js';
 import { Live } from '../stream/live.js';
 
 @Controller('v1')
-@UseGuards(ApiKeyGuard)
-@RequireRole('OPERATOR')
+@UseGuards(AccessGuard)
+@Require('READER')
 export class SessionsController {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(Live) private readonly live: Live,
+    @Inject(AuthService) private readonly auth: AuthService,
   ) {}
 
   @Get('sessions')
@@ -80,13 +82,15 @@ export class SessionsController {
   }
 
   @Sse('stream')
-  stream(@TenantId() tenantId: string): Observable<MessageEvent> {
+  stream(@CurrentActor() { tenantId, tokenHash }: Actor): Observable<MessageEvent> {
+    // Le flux reste ouvert des heures : on revérifie la connexion, pour le couper après une déconnexion.
+    const beat = interval(5_000).pipe(switchMap(() => this.auth.find(tokenHash)));
     return merge(
       this.live.pipe(
         filter((message) => message.tenantId === tenantId),
         map(({ type, data }) => ({ type, data })),
       ),
-      interval(5_000).pipe(map(() => ({ type: 'ping', data: '' }))),
-    );
+      beat.pipe(map((actor) => (actor ? { type: 'ping', data: '' } : null))),
+    ).pipe(takeWhile((message) => message !== null));
   }
 }

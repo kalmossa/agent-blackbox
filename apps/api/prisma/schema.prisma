@@ -10,27 +10,21 @@ datasource db {
 }
 
 model Tenant {
-  id        String          @id
-  name      String
-  createdAt DateTime        @default(now())
-  apiKeys   ApiKey[]
-  sessions  Session[]
-  approvals Approval[]
-  policies  PolicySetting[]
-  findings  Finding[]
-}
-
-enum Role {
-  /// Peut seulement envoyer des événements et demander une décision.
-  SENSOR
-  /// Peut lire et valider. L'agent ne doit jamais avoir cette clé.
-  OPERATOR
+  id           String          @id
+  name         String
+  createdAt    DateTime        @default(now())
+  apiKeys      ApiKey[]
+  sessions     Session[]
+  approvals    Approval[]
+  policies     PolicySetting[]
+  findings     Finding[]
+  users        User[]
+  auditEntries AuditEntry[]
 }
 
 model ApiKey {
   /// SHA-256 de la clé : la clé elle-même n'est jamais stockée.
   hash     String @id
-  role     Role
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id])
 }
@@ -113,6 +107,8 @@ model Approval {
   createdAt DateTime       @default(now())
   expiresAt DateTime
   decidedAt DateTime?
+  /// Nom du compte qui a répondu.
+  decidedBy String?
   tenant    Tenant         @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId, status, createdAt])
@@ -143,4 +139,45 @@ model Finding {
 
   @@id([tenantId, id])
   @@index([tenantId, sessionId])
+}
+
+enum UserRole {
+  READER
+  OPERATOR
+}
+
+model User {
+  id           String   @id
+  tenantId     String
+  name         String   @unique
+  role         UserRole
+  /// scrypt, avec un sel par compte.
+  passwordHash String
+  createdAt    DateTime @default(now())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  logins       Login[]
+}
+
+/// Connexion ouverte dans un navigateur.
+model Login {
+  /// SHA-256 du jeton : une copie de la base ne permet pas de se connecter.
+  tokenHash String   @id
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Qui a fait quoi dans la boîte noire elle-même.
+model AuditEntry {
+  id       String   @id
+  tenantId String
+  at       DateTime @default(now())
+  actor    String
+  action   String
+  detail   String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, at(sort: Desc)])
 }

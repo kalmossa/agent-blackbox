@@ -6,8 +6,9 @@ import { NestFactory } from '@nestjs/core';
 import confluent from '@confluentinc/kafka-javascript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
-import { hashApiKey } from '../../src/auth/api-key.guard.js';
+import { AuthService, hashToken } from '../../src/auth/auth.service.js';
 import { CONFIG, type Config, loadConfig } from '../../src/config.js';
+import { configureHttp } from '../../src/http.js';
 import { Journal } from '../../src/journal/journal.js';
 import { PrismaService } from '../../src/prisma.service.js';
 import { Projector } from '../../src/projection/projector.js';
@@ -20,13 +21,26 @@ let app: NestExpressApplication;
 let prisma: PrismaService;
 let url: string;
 
-type Role = 'SENSOR' | 'OPERATOR';
-const keyOf = (tenant: string, role: Role) => `${role}-${tenant}`;
+type Role = 'SENSOR' | 'READER' | 'OPERATOR';
+const PASSWORD = 'mot-de-passe-de-test';
+const keyOf = (tenant: string) => `cle-${tenant}`;
+const nameOf = (tenant: string, role: Role) => `${role}-${tenant}`.toLowerCase();
+const cookies = new Map<string, string>();
+
+const signIn = (name: string, password: string, headers: Record<string, string> = {}) =>
+  fetch(`${url}/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({ name, password }),
+  });
+const cookieOf = (res: Response) => res.headers.get('set-cookie')!.split(';')[0]!;
+const identity = (tenant: string, role: Role): Record<string, string> =>
+  role === 'SENSOR' ? { 'x-api-key': keyOf(tenant) } : { cookie: cookies.get(nameOf(tenant, role)) ?? '' };
 
 const call = (path: string, tenant: string, role: Role = 'OPERATOR', body?: object) =>
   fetch(url + path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json', 'x-api-key': keyOf(tenant, role) },
+    headers: { 'content-type': 'application/json', ...identity(tenant, role) },
     ...(body && { body: JSON.stringify(body) }),
   });
 
@@ -65,7 +79,8 @@ beforeAll(async () => {
   if (!new URL(DATABASE_URL).pathname.endsWith('_test')) {
     throw new Error('Refusé : DATABASE_URL doit viser une base *_test.');
   }
-  app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error'] });
+  app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error'], bodyParser: false });
+  configureHttp(app);
   await app.listen(0, '127.0.0.1');
   url = await app.getUrl();
   prisma = app.get(PrismaService);
@@ -76,19 +91,23 @@ beforeAll(async () => {
     prisma.finding.deleteMany(),
     prisma.approval.deleteMany(),
     prisma.policySetting.deleteMany(),
+    prisma.login.deleteMany(),
+    prisma.user.deleteMany(),
+    prisma.auditEntry.deleteMany(),
     prisma.apiKey.deleteMany(),
     prisma.tenant.deleteMany(),
   ]);
   await prisma.tenant.createMany({ data: tenants.map((id) => ({ id, name: id })) });
   await prisma.apiKey.createMany({
-    data: tenants.flatMap((tenantId) =>
-      (['SENSOR', 'OPERATOR'] as const).map((role) => ({
-        tenantId,
-        role,
-        hash: hashApiKey(keyOf(tenantId, role)),
-      })),
-    ),
+    data: tenants.map((tenantId) => ({ tenantId, hash: hashToken(keyOf(tenantId)) })),
   });
+  for (const tenant of tenants) {
+    for (const role of ['READER', 'OPERATOR'] as const) {
+      const name = nameOf(tenant, role);
+      await app.get(AuthService).createUser(tenant, name, PASSWORD, role);
+      cookies.set(name, cookieOf(await signIn(name, PASSWORD)));
+    }
+  }
 }, 60_000);
 
 afterAll(async () => {
@@ -156,6 +175,97 @@ it('n’écrit jamais un secret reconnu', async () => {
   expect((await read(session))[0]?.summary).toBe('export DB_PASSWORD=[MASQUÉ]');
 });
 
+describe('accès', () => {
+  const operator = nameOf(tenants[0], 'OPERATOR');
+  const audit = () => json<{ actor: string; action: string }[]>('/v1/audit');
+
+  it('refuse tout sans connexion', async () => {
+    for (const path of ['sessions', 'approvals', 'policies', 'audit', 'stream', 'events/x', 'auth/me']) {
+      expect((await fetch(`${url}/v1/${path}`)).status, path).toBe(401);
+    }
+    expect((await fetch(`${url}/v1/sessions`, { headers: { cookie: 'blackbox=invente' } })).status).toBe(401);
+  });
+
+  it('protège le cookie et ne stocke ni mot de passe ni jeton', async () => {
+    const res = await signIn(operator, PASSWORD);
+    expect(res.headers.get('set-cookie')).toMatch(/HttpOnly/i);
+    expect(res.headers.get('set-cookie')).toMatch(/SameSite=Strict/i);
+    const token = cookieOf(res).split('=')[1]!;
+    const stored = JSON.stringify(await prisma.user.findMany({ include: { logins: true } }));
+    expect(stored).not.toContain(token);
+    expect(stored).not.toContain(PASSWORD);
+  });
+
+  it('laisse un lecteur lire, pas décider', async () => {
+    expect((await call('/v1/sessions', tenants[0], 'READER')).status).toBe(200);
+    expect((await call('/v1/approvals/x', tenants[0], 'READER', { allow: true })).status).toBe(403);
+    expect((await call('/v1/audit', tenants[0], 'READER')).status).toBe(403);
+    const change = await fetch(`${url}/v1/policies/publish`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', ...identity(tenants[0], 'READER') },
+      body: JSON.stringify({ action: 'off' }),
+    });
+    expect(change.status).toBe(403);
+  });
+
+  it('refuse une action lancée par un autre site, même avec le cookie', async () => {
+    const send = (origin: string) =>
+      fetch(`${url}/v1/approvals/x`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin, ...identity(tenants[0], 'OPERATOR') },
+        body: JSON.stringify({ allow: true }),
+      });
+    // Un autre port de la même machine est aussi un autre site.
+    for (const origin of ['https://pirate.example', 'http://127.0.0.1:1', 'null']) {
+      expect((await send(origin)).status, origin).toBe(403);
+    }
+    expect((await send(url)).status).toBe(409);
+    expect((await signIn(operator, PASSWORD, { origin: 'https://pirate.example' })).status).toBe(403);
+  });
+
+  it('bloque les essais répétés, même simultanés', async () => {
+    const name = nameOf(tenants[1], 'READER');
+    const tries = await Promise.all(Array.from({ length: 8 }, () => signIn(name, 'mauvais')));
+    expect(tries.map((r) => r.status).sort()).toEqual([401, 401, 401, 401, 401, 429, 429, 429]);
+    // Le bon mot de passe est bloqué aussi : sinon la réponse trahirait qu'il est bon.
+    expect((await signIn(name, PASSWORD)).status).toBe(429);
+  });
+
+  it('répond pareil pour un compte inconnu et un mauvais mot de passe', async () => {
+    const [unknown, wrong] = await Promise.all([signIn('personne', 'x'), signIn(operator, 'x')]);
+    expect(unknown.status).toBe(401);
+    expect(await unknown.json()).toEqual(await wrong.json());
+  });
+
+  it('ferme aussitôt une connexion quittée ou expirée, flux en direct compris', async () => {
+    const headers = { cookie: cookieOf(await signIn(operator, PASSWORD)) };
+    const get = (path: string) => fetch(`${url}/v1/${path}`, { headers });
+    const stream = await get('stream');
+    expect((await fetch(`${url}/v1/auth/logout`, { method: 'POST', headers })).status).toBe(204);
+    expect((await get('sessions')).status).toBe(401);
+    await stream.text(); // se termine seulement si le serveur coupe le flux
+
+    const old = cookieOf(await signIn(operator, PASSWORD));
+    const tokenHash = hashToken(old.split('=')[1]!);
+    await prisma.login.update({ where: { tokenHash }, data: { expiresAt: new Date(0) } });
+    expect((await fetch(`${url}/v1/sessions`, { headers: { cookie: old } })).status).toBe(401);
+  }, 15_000);
+
+  it('envoie les en-têtes de protection', async () => {
+    const { headers } = await call('/v1/sessions', tenants[0]);
+    expect(headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(headers.get('x-frame-options')).toBe('DENY');
+    expect(headers.get('cache-control')).toBe('no-store');
+    expect(headers.get('x-powered-by')).toBeNull();
+  });
+
+  it('note qui s’est connecté, sans montrer les autres tenants', async () => {
+    const entries = await audit();
+    expect(entries.map((e) => e.action)).toEqual(expect.arrayContaining(['login', 'login_failed', 'logout', 'account']));
+    expect(entries.some((e) => e.actor === nameOf(tenants[1], 'READER'))).toBe(false);
+  });
+});
+
 describe('décision avant exécution', () => {
   const ask = async (command: string) => {
     const session = randomUUID();
@@ -196,7 +306,11 @@ describe('décision avant exécution', () => {
     expect((await call(`/v1/approvals/${id}`, tenants[1], 'OPERATOR', { allow: true })).status).toBe(409);
     const clicks = await Promise.all([1, 2].map(() => call(`/v1/approvals/${id}`, tenants[0], 'OPERATOR', { allow })));
     expect(clicks.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(await decision).toMatchObject({ decision: expected });
+    const operator = nameOf(tenants[0], 'OPERATOR');
+    expect(await decision).toMatchObject({ decision: expected, reason: expect.stringContaining(operator) });
+    // Le journal des accès garde une seule réponse, avec son auteur.
+    const answers = await prisma.auditEntry.findMany({ where: { action: 'approval', actor: operator } });
+    expect(answers.filter((a) => a.detail.startsWith(allow ? 'Autorisé' : 'Refusé'))).toHaveLength(1);
   });
 
   it('rend la main à l’agent si personne ne répond', async () => {
@@ -209,7 +323,7 @@ describe('décision avant exécution', () => {
   it('suit les réglages du tenant', async () => {
     const res = await fetch(`${url}/v1/policies/destructive-command`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-api-key': keyOf(tenants[0], 'OPERATOR') },
+      headers: { 'content-type': 'application/json', ...identity(tenants[0], 'OPERATOR') },
       body: JSON.stringify({ action: 'deny' }),
     });
     expect(res.status).toBe(200);

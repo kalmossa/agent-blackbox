@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
+import type { Actor } from '../auth/auth.service.js';
 import { CONFIG, type Config } from '../config.js';
 import type { IncomingEvent, JournalEvent } from '../events/event.schema.js';
 import { IngestService } from '../events/ingest.service.js';
@@ -38,20 +39,20 @@ export class ApprovalService {
     }
     if (verdict.action !== 'ask') return { decision: 'none', reason: '' };
 
-    const status = await this.waitForHuman(event);
+    const { status, decidedBy } = await this.waitForHuman(event);
     const decision: Decision =
       status === 'ALLOWED'
-        ? { decision: 'allow', reason: `Autorisé dans la boîte noire : ${titles}.` }
+        ? { decision: 'allow', reason: `Autorisé par ${decidedBy} : ${titles}.` }
         : status === 'DENIED'
-          ? { decision: 'deny', reason: `Refusé par une personne : ${titles}.` }
+          ? { decision: 'deny', reason: `Refusé par ${decidedBy} : ${titles}.` }
           : { decision: 'ask', reason: `Personne n'a répondu à temps : ${titles}.` };
-    await this.record(event, decision, status === 'EXPIRED' ? 'timeout' : 'human');
+    await this.record(event, decision, decidedBy ?? 'timeout');
     return decision;
   }
 
-  /** Vrai si cet appel a tranché, faux si c'était déjà fait ou expiré. */
-  async resolve(tenantId: string, id: string, allow: boolean): Promise<boolean> {
-    return this.close({ tenantId, id, expiresAt: { gt: new Date() } }, allow ? 'ALLOWED' : 'DENIED');
+  /** Rend la demande si cet appel l'a tranchée, rien si c'était déjà fait ou expiré. */
+  resolve({ tenantId, name }: Actor, id: string, allow: boolean): Promise<Approval | undefined> {
+    return this.close({ tenantId, id, expiresAt: { gt: new Date() } }, allow ? 'ALLOWED' : 'DENIED', name);
   }
 
   private async waitForHuman(event: JournalEvent) {
@@ -75,21 +76,25 @@ export class ApprovalService {
     const { id } = approval;
     while (Date.now() < expiresAt.getTime()) {
       await sleep(POLL_MS);
-      const { status } = await this.prisma.approval.findUniqueOrThrow({ where: { id }, select: { status: true } });
-      if (status !== 'PENDING') return status;
+      const current = await this.prisma.approval.findUniqueOrThrow({ where: { id } });
+      if (current.status !== 'PENDING') return current;
     }
     await this.close({ tenantId, id }, 'EXPIRED');
-    return (await this.prisma.approval.findUniqueOrThrow({ where: { id } })).status;
+    return this.prisma.approval.findUniqueOrThrow({ where: { id } });
   }
 
   /** Le filtre sur PENDING garantit une seule décision, même avec deux clics simultanés. */
-  private async close(where: Prisma.ApprovalWhereInput, status: 'ALLOWED' | 'DENIED' | 'EXPIRED') {
+  private async close(
+    where: Prisma.ApprovalWhereInput,
+    status: 'ALLOWED' | 'DENIED' | 'EXPIRED',
+    decidedBy: string | null = null,
+  ): Promise<Approval | undefined> {
     const [closed] = await this.prisma.approval.updateManyAndReturn({
       where: { ...where, status: 'PENDING' },
-      data: { status, decidedAt: new Date() },
+      data: { status, decidedAt: new Date(), decidedBy },
     });
     if (closed) this.live.next({ tenantId: closed.tenantId, type: 'approval', data: toApprovalDto(closed) });
-    return closed !== undefined;
+    return closed;
   }
 
   private record(request: JournalEvent, { decision, reason }: Decision, decidedBy: string) {

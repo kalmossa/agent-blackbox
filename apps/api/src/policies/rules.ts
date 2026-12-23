@@ -109,7 +109,7 @@ export const RULES: readonly Rule[] = [
     matches: (c) =>
       (isWrite(c) && /(^|\/)\.claude\/settings(\.local)?\.json$/i.test(c.file ?? '')) ||
       c.commands.some((cmd) =>
-        cmd.args.some((a) => /\/v1\/(approvals|policies)\b|BLACKBOX_(OPERATOR|API)_KEY/i.test(a)),
+        /\/v1\/(approvals|policies|auth)\b|BLACKBOX_API_KEY|\bcli\/user\b|\brun user\b/i.test(cmd.args.join(' ')),
       ),
   },
   {
