@@ -1,7 +1,9 @@
 # Boîte noire
 
-Enregistreur de vol pour agents de code. Il journalise chaque action de Claude Code, arrête les commandes
-dangereuses jusqu'à la réponse d'une personne, et signale quand l'agent dit autre chose que ce qu'il a fait.
+**Garde la trace de tout ce que fait un agent IA qui code, l'arrête avant une action dangereuse, et signale quand il
+annonce autre chose que ce qu'il a fait.**
+
+Fonctionne avec Claude Code. Le nom vient de la boîte noire d'un avion : on l'ouvre pour savoir ce qui s'est vraiment passé.
 
 ![Une session rejouée : l'agent a changé la valeur attendue du test au lieu de corriger le code](docs/session.jpg)
 
@@ -25,6 +27,13 @@ juste avant. L'outil l'a signalé, avec un lien vers la preuve.
 
 **Pour qui ?** Une équipe qui laisse des agents travailler et doit pouvoir contrôler, expliquer et retrouver ce qui s'est
 passé. **Pour qui ça ne sert pas ?** Quelqu'un qui relit déjà chaque commande une par une.
+
+## Où est l'agent, au juste ?
+
+L'agent IA, c'est **Claude Code** : il lit une demande, choisit des outils (terminal, fichiers), agit, regarde le résultat
+et recommence jusqu'à avoir fini. La boîte noire **n'est pas un agent** : elle le surveille. Ses règles et ses détecteurs
+sont du code ordinaire, sans IA. C'est voulu : un contrôle doit donner la même réponse à chaque fois, et on doit pouvoir
+expliquer pourquoi il a bloqué.
 
 ## Un exemple, étape par étape
 
@@ -72,7 +81,8 @@ flowchart LR
 
 ## Qui peut y accéder ?
 
-Il n'y a pas de site public : l'outil tourne sur ta machine et n'écoute que sur `127.0.0.1`. Et il faut se connecter,
+Il n'y a pas de site public : par défaut, l'outil tourne sur ta machine et n'écoute que sur `127.0.0.1`. Tu peux aussi
+[l'installer sur un serveur](docs/deploiement.md), en HTTPS. Et il faut se connecter,
 car d'autres programmes tournent sur cette machine, à commencer par l'agent surveillé.
 
 | Identité | Écrire des événements | Lire | Répondre à l'agent, changer les règles |
@@ -86,7 +96,8 @@ Pas d'inscription en ligne : un compte se crée en ligne de commande, sur la mac
 | Risque | Protection |
 |---|---|
 | L'agent valide sa propre demande | La clé du capteur ne permet ni de lire ni de répondre |
-| Base de données volée | Mots de passe hachés avec scrypt et un sel, jetons et clés stockés sous forme d'empreinte |
+| Mot de passe volé | Double authentification : code à 6 chiffres, valable une seule fois, et codes de secours |
+| Base de données volée | Secrets de double authentification chiffrés, mots de passe hachés avec scrypt et un sel, jetons et clés stockés sous forme d'empreinte |
 | Mots de passe essayés en série | 5 essais par compte et 30 par adresse, toutes les 5 minutes |
 | Deviner quels comptes existent | Même réponse et même calcul pour un compte inconnu |
 | Un autre site agit à ta place (CSRF) | Cookie `SameSite=Strict` et contrôle de l'origine, port compris |
@@ -96,6 +107,8 @@ Pas d'inscription en ligne : un compte se crée en ligne de commande, sur la mac
 | « Qui a autorisé ça ? » | Page **Accès** : connexions, échecs, réponses, règles changées |
 
 Ces accès sont testés sur la vraie API (`apps/api/test/integration`).
+
+La double authentification s'active dans la page **Compte**. Sur un serveur, elle est obligatoire pour répondre aux agents.
 
 ## Lancer
 
@@ -127,6 +140,8 @@ npm run import -- ~/.claude/projects/<projet> --last 5    # importe ses 5 derni�
 - **PostgreSQL et Prisma** : Kafka se lit dans l'ordre, pas par recherche. La base sert à afficher vite.
 - **NestJS** : une API découpée en modules, avec un seul endroit qui contrôle les accès.
 - **Svelte** : une interface légère qui se met à jour en direct.
+- **Kubernetes (GKE)** : décrit les services, les redémarre s'ils tombent et limite qui parle à qui.
+- **Datadog** : montre les lenteurs et les erreurs une fois l'outil déployé.
 - **Python** : l'analyse et la mesure, séparées de l'API pour ne jamais ralentir l'agent.
 
 Pour un seul utilisateur, Kafka est surdimensionné : PostgreSQL suffirait. Il est là parce que le projet vise le cas de
@@ -176,9 +191,10 @@ Sur ces mêmes sessions sans faute ajoutée : 20 alertes, contre 6 342 avec les 
 
 ## Limites connues
 
-- Pas prêt pour Internet : il manque HTTPS, la double authentification et un hébergement séparé.
+- Déploiement GKE jamais lancé sur un vrai projet Google Cloud, seulement sur un cluster Kubernetes jetable en CI. Pas de
+  sauvegardes ni de haute disponibilité : voir [docs/deploiement.md](docs/deploiement.md).
 - Un agent qui a tous les droits sur la machine peut couper le capteur, modifier la base ou se créer un compte. Une règle le
-  gêne, elle ne l'empêche pas. La vraie réponse est d'héberger la boîte noire ailleurs que sur la machine de l'agent.
+  gêne, elle ne l'empêche pas. La vraie réponse est d'[héberger la boîte noire ailleurs](docs/deploiement.md) que sur la machine de l'agent.
 - Le cookie est envoyé à tous les ports de `127.0.0.1` : un serveur local malveillant pourrait le voir passer.
 - La chaîne d'empreintes révèle une retouche. Elle ne protège pas de quelqu'un qui réécrit tout le journal.
 - Le direct (SSE) suppose une seule instance de l'API, et Kafka tourne sur un seul broker.
@@ -204,7 +220,8 @@ npm run test:e2e          # du capteur au constat, API et analyseur démarrés
 
 ## Suite prévue
 
-Images de production, déploiement sur GKE, traces et métriques dans Datadog.
+Un agent enquêteur : il lirait une session avec des outils, répondrait à « que s'est-il passé ? » et devrait prouver chaque
+phrase par une étape. Sa fiabilité serait mesurée avec le même banc d'essai.
 
 ## Inspirations
 
