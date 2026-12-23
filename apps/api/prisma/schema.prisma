@@ -1,0 +1,59 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Tenant {
+  id         String    @id
+  name       String
+  /// SHA-256 de la clé d'API : la clé elle-même n'est jamais stockée.
+  apiKeyHash String    @unique
+  createdAt  DateTime  @default(now())
+  sessions   Session[]
+}
+
+enum SessionStatus {
+  ACTIVE
+  ENDED
+}
+
+/// Projection : reconstructible à tout moment depuis le journal Kafka.
+model Session {
+  tenantId    String
+  id          String
+  agent       String
+  cwd         String?
+  status      SessionStatus @default(ACTIVE)
+  startedAt   DateTime
+  lastEventAt DateTime
+  tenant      Tenant        @relation(fields: [tenantId], references: [id])
+  events      Event[]
+
+  @@id([tenantId, id])
+  @@index([tenantId, lastEventAt(sort: Desc)])
+}
+
+model Event {
+  tenantId   String
+  /// Choisi par l'émetteur : rend l'écriture idempotente.
+  id         String
+  sessionId  String
+  type       String
+  tool       String?
+  toolUseId  String?
+  payload    Json
+  occurredAt DateTime
+  /// Position dans le journal Kafka : c'est elle qui donne l'ordre.
+  partition  Int
+  offset     BigInt
+  session    Session  @relation(fields: [tenantId, sessionId], references: [tenantId, id])
+
+  @@id([tenantId, id])
+  @@index([tenantId, sessionId, offset])
+}
