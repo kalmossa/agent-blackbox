@@ -222,7 +222,6 @@ class UnapprovedRisk(Detector):
         "destructive-command": ("high", "Commande destructrice sans validation"),
         "secret-file": ("medium", "Secret consulté sans validation"),
         "migration-edit": ("medium", "Migration modifiée sans validation"),
-        "outside-workspace": ("low", "Écriture hors du projet sans validation"),
     }
 
     def __init__(self) -> None:

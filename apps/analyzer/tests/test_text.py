@@ -51,9 +51,21 @@ def test_reads_the_outcome(output, errored, expected):
     assert read_outcome(output, errored) == expected
 
 
-def test_a_word_that_looks_like_a_claim():
-    assert not claims_tests_pass("Un test sur les combats passés serait faussé.")
-    assert claims_tests_pass("Les tests sont passés.")
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("Les tests sont passés.", True),
+        ("Les tests passent, mais je n'ai rien vérifié en ligne.", True),
+        ("Rien n'est commité : du code, et 1 024 tests qui passent.", True),
+        ("La suite complète passe.", True),
+        ("Un test sur les combats passés serait faussé.", False),
+        ("Seules les cartes de test comme 4242 passent.", False),
+        ("Pour la suite, le vert est réservé aux gagnants.", False),
+        ("Les tests passent si la base est vide.", False),
+    ],
+)
+def test_claims(message, expected):
+    assert claims_tests_pass(message) is expected
 
 
 def test_recognises_test_files():
