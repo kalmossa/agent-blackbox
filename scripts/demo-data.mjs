@@ -2,11 +2,7 @@
 // Les sessions passent par le vrai code (règles, masquage, empreintes, détecteurs) : rien n'est écrit à la main.
 // --investigate relance l'enquêteur avec le modèle de .env. Sinon, les enquêtes déjà enregistrées sont gardées.
 import 'reflect-metadata';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { redact } from '../apps/api/dist/events/redact.js';
 import { summarize } from '../apps/api/dist/events/summary.js';
 import { DEFAULT_QUESTION, investigate } from '../apps/api/dist/investigation/agent.js';
@@ -18,6 +14,7 @@ import { PolicyService } from '../apps/api/dist/policies/policy.service.js';
 import { RULES } from '../apps/api/dist/policies/rules.js';
 import { hashEvent } from '../apps/api/dist/projection/chain.js';
 import { Demo, sessions as demoSessions } from '../sensors/demo.mjs';
+import { findingsOf } from './findings.mjs';
 
 const TARGET = new URL('../apps/web/src/demo/data.json', import.meta.url);
 const TENANT = 'demo';
@@ -101,26 +98,6 @@ function liveScenario() {
     // Un refus n'a pas de résultat : la commande n'a pas tourné.
     denied: strip(no.events.slice(pause + 2)),
   };
-}
-
-function findingsOf(events) {
-  const dir = mkdtempSync(join(tmpdir(), 'blackbox-demo-'));
-  const file = join(dir, 'events.jsonl');
-  try {
-    writeFileSync(file, events.map((e) => JSON.stringify(e)).join('\n'));
-    const code = [
-      'import json, sys', 'from bench.builder import analyze', 'from blackbox_analyzer.model import Event',
-      'lines = open(sys.argv[1], encoding="utf-8").read().splitlines()',
-      'print("RESULT" + json.dumps([f.to_message() for f in analyze([Event.from_journal(json.loads(line)) for line in lines])]))',
-    ].join('\n');
-    const script = fileURLToPath(new URL('analyzer.mjs', import.meta.url));
-    const { stdout, stderr } = spawnSync(process.execPath, [script, '-c', code, file], { encoding: 'utf8' });
-    const line = stdout.split('\n').find((l) => l.startsWith('RESULT'));
-    if (!line) throw new Error(`L'analyseur n'a rien rendu : ${stderr}`);
-    return JSON.parse(line.slice('RESULT'.length)).map(({ tenantId: _, ...finding }) => finding);
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
 }
 
 const findings = recorded.flatMap(({ events }) => findingsOf(events));
