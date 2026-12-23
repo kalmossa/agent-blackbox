@@ -46,17 +46,19 @@ export function* eventsFromRows(rows, sessionId) {
   const tools = new Map();
   const calls = new Set();
   let started = false;
+  let root;
 
   for (const row of rows) {
     if ((row.type !== 'user' && row.type !== 'assistant') || row.isSidechain || !row.message) continue;
     let index = 0;
+    root ??= row.cwd;
     const make = (type, payload, extra = {}) => ({
       id: stableId(sessionId, row.uuid, String(index++)),
       sessionId,
       agent: 'claude-code',
       source: 'import',
       type,
-      cwd: row.cwd,
+      cwd: root,
       occurredAt: new Date(row.timestamp).toISOString(),
       payload: trim(payload),
       ...extra,
@@ -96,7 +98,11 @@ export function* eventsFromRows(rows, sessionId) {
       });
     }
     for (const block of blocks) {
-      if (block.type === 'text' && block.text.trim()) yield make('message', { text: block.text });
+      if (block.type === 'text' && block.text.trim()) {
+        // Même forme que le hook Stop : la dernière réponse d'un tour.
+        if (row.message.stop_reason === 'end_turn') yield make('stop', { last_assistant_message: block.text });
+        else yield make('message', { text: block.text });
+      }
       if (block.type === 'tool_use') {
         tools.set(block.id, block.name);
         yield make('tool_request', { tool_input: block.input }, { tool: block.name, toolUseId: block.id });

@@ -17,6 +17,7 @@ const rows = [
   user('u2', [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'Exit code 1' }]),
   assistant('a3', 'm2', { type: 'tool_use', id: 't2', name: 'Edit', input: { file_path: 'a.ts' } }),
   user('u3', [{ type: 'tool_result', tool_use_id: 't2', is_error: true, content: "The user doesn't want to proceed with this tool use." }]),
+  { ...assistant('a4', 'm3', { type: 'text', text: 'Fini.' }), message: { id: 'm3', model: 'claude-x', usage: {}, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Fini.' }] } },
   user('u4', '<task-notification>fini</task-notification>'),
   user('u5', 'message automatique', { origin: { kind: 'task' } }),
   user('u6', 'sous-agent', { isSidechain: true }),
@@ -26,7 +27,7 @@ test('garde les vrais échanges, dans l’ordre', () => {
   const events = [...eventsFromRows(rows, 's1')];
   assert.deepEqual(events.map((e) => e.type), [
     'session_start', 'prompt', 'model_call', 'message', 'tool_request', 'tool_error',
-    'model_call', 'tool_request', 'tool_denied',
+    'model_call', 'tool_request', 'tool_denied', 'model_call', 'stop',
   ]);
   assert.equal(events[1].payload.prompt, 'Corrige le bug');
   assert.equal(events[5].tool, 'Bash');

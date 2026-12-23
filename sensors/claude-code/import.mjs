@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Importe des sessions Claude Code passées : npm run import -- <fichier.jsonl | dossier> [--last N]
-import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+// Importe des sessions Claude Code passées : npm run import -- <fichier.jsonl | dossier> [--last N] [--out fichier]
+import { appendFileSync, createReadStream, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
@@ -56,17 +56,23 @@ function* batches(events) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { last: { type: 'string', default: '10' } },
+    options: { last: { type: 'string', default: '10' }, out: { type: 'string' } },
   });
   if (positionals.length !== 1) {
-    console.error('Usage : npm run import -- <fichier.jsonl | dossier> [--last N]');
+    console.error('Usage : npm run import -- <fichier.jsonl | dossier> [--last N] [--out fichier]');
     process.exit(1);
   }
+  // Pour le banc d'essai : rien n'est envoyé. Le fichier contient la session brute, secrets compris.
+  if (values.out) writeFileSync(values.out, '');
   const envFile = new URL('../../.env', import.meta.url);
   if (existsSync(envFile)) process.loadEnvFile(envFile);
 
   for (const file of listTranscripts(positionals[0], Number(values.last))) {
     const events = await loadEvents(file);
+    if (values.out) {
+      for (const event of events) appendFileSync(values.out, `${JSON.stringify(event)}\n`);
+      continue;
+    }
     for (const batch of batches(events)) {
       const res = await fetch(`${process.env.BLACKBOX_URL}/v1/events/batch`, {
         method: 'POST',

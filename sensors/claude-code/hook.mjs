@@ -30,6 +30,9 @@ const ENVELOPE = new Set([
   'transcript_path', 'agent_transcript_path',
 ]);
 
+/** Le dossier du projet, pas le dossier courant : l'agent change souvent de dossier. */
+const projectDir = (input) => process.env.CLAUDE_PROJECT_DIR || input.cwd;
+
 export function toEvent(input, id = randomUUID(), now = new Date()) {
   const type = TYPES[input.hook_event_name];
   if (!type || !input.session_id) return null;
@@ -40,7 +43,7 @@ export function toEvent(input, id = randomUUID(), now = new Date()) {
     type,
     tool: input.tool_name,
     toolUseId: input.tool_use_id,
-    cwd: input.cwd,
+    cwd: projectDir(input),
     occurredAt: now.toISOString(),
     payload: Object.fromEntries(Object.entries(input).filter(([key]) => !ENVELOPE.has(key))),
   };
