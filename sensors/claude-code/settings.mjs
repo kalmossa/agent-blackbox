@@ -2,8 +2,8 @@
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('./hook.mjs', import.meta.url)).replaceAll('\\', '/');
-const entry = (matcher) => [
-  { ...(matcher && { matcher }), hooks: [{ type: 'command', command: `node "${script}"`, timeout: 5 }] },
+const entry = (matcher, timeout = 5) => [
+  { ...(matcher && { matcher }), hooks: [{ type: 'command', command: `node "${script}"`, timeout }] },
 ];
 
 console.log(
@@ -12,7 +12,7 @@ console.log(
       hooks: {
         SessionStart: entry(),
         UserPromptSubmit: entry(),
-        PreToolUse: entry('*'),
+        PreToolUse: entry('*', 70),
         PostToolUse: entry('*'),
         PostToolUseFailure: entry('*'),
         SubagentStop: entry(),

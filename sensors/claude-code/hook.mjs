@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // Capteur Claude Code : lit un événement de hook sur stdin et l'envoie à la boîte noire.
-// Règle d'or de l'étape 1 : ne jamais gêner l'agent. Toute panne est notée, puis on sort en 0.
+// Avant chaque outil, il demande une décision et la transmet à Claude Code.
+// Si la boîte noire est en panne, l'agent continue normalement et la perte est notée ;
+// avec BLACKBOX_ON_FAILURE=ask, Claude Code demande alors confirmation dans le terminal.
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const TIMEOUT_MS = 1500;
+/** Plus long que l'attente d'une personne côté serveur (APPROVAL_TIMEOUT_MS). */
+const DECISION_TIMEOUT_MS = 65_000;
 const ROOT = new URL('../../', import.meta.url);
 
 const TYPES = {
@@ -42,6 +46,18 @@ export function toEvent(input, id = randomUUID(), now = new Date()) {
   };
 }
 
+/** Réponse attendue par Claude Code. Rien à dire = rien à écrire : il suit ses propres permissions. */
+export function toHookOutput({ decision, reason }) {
+  if (decision !== 'allow' && decision !== 'deny' && decision !== 'ask') return '';
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: decision,
+      permissionDecisionReason: reason,
+    },
+  });
+}
+
 async function readStdin() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
@@ -66,15 +82,20 @@ async function main() {
     if (!event) return;
     const envFile = new URL('.env', ROOT);
     if (existsSync(envFile)) process.loadEnvFile(envFile);
-    const res = await fetch(`${process.env.BLACKBOX_URL}/v1/events`, {
+    const needsDecision = event.type === 'tool_request';
+    const res = await fetch(`${process.env.BLACKBOX_URL}/v1/${needsDecision ? 'decisions' : 'events'}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.BLACKBOX_API_KEY ?? '' },
       body: JSON.stringify(event),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(needsDecision ? DECISION_TIMEOUT_MS : TIMEOUT_MS),
     });
-    if (!res.ok) reportLoss(event, `HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (needsDecision) process.stdout.write(toHookOutput(await res.json()));
   } catch (error) {
-    reportLoss(event, error.cause?.code ?? error.name);
+    reportLoss(event, error.cause?.code ?? error.message);
+    if (event?.type === 'tool_request' && process.env.BLACKBOX_ON_FAILURE === 'ask') {
+      process.stdout.write(toHookOutput({ decision: 'ask', reason: 'Boîte noire injoignable.' }));
+    }
   }
 }
 

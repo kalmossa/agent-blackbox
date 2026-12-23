@@ -14,6 +14,8 @@
     "infra:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w api",
     "db:seed": "npm run db:seed -w api",
+    "hooks": "node sensors/claude-code/settings.mjs",
+    "import": "node sensors/claude-code/import.mjs",
     "rebuild": "npm run rebuild -w api",
     "dev:api": "npm run dev -w api",
     "dev:web": "npm run dev -w web",
