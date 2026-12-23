@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { count, date, folder } from './format';
+  import { count, date, place } from './format';
   import { store } from './state.svelte';
 
   let { selected }: { selected: string | null } = $props();
@@ -10,7 +10,7 @@
     store.sessions.filter(
       (s) =>
         (!flagged || s.findingCount > 0) &&
-        `${s.title ?? ''} ${s.cwd ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()),
+        `${s.title ?? ''} ${s.cwd ?? ''} ${s.agent}`.toLowerCase().includes(query.trim().toLowerCase()),
     ),
   );
 </script>
@@ -27,7 +27,7 @@
           <span class="title">{s.title ?? 'Sans consigne'}</span>
           <span class="meta">
             {#if s.status === 'ACTIVE'}<i class="on" title="Session en cours"></i>{/if}
-            {folder(s.cwd)} · {date(s.lastEventAt)}
+            {place(s)} · {date(s.lastEventAt)}
           </span>
           <span class="meta">
             {count(s.eventCount, 'événement')}

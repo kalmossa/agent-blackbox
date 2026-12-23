@@ -3,7 +3,7 @@
   import {
     type AgentEvent, checkIntegrity, type Finding, type Integrity, listEvents, listFindings, type Session,
   } from './api';
-  import { count, date, duration, folder, short } from './format';
+  import { count, date, duration, place, short } from './format';
   import Investigation from './Investigation.svelte';
   import { store } from './state.svelte';
   import StepDetail from './StepDetail.svelte';
@@ -117,7 +117,7 @@
     <a class="back" href="#/">← Sessions</a>
     <h1 title={session.title}>{session.title ?? 'Session sans consigne'}</h1>
     <p class="facts">
-      <span>{folder(session.cwd)}</span>
+      <span>{place(session)}</span>
       <span>{date(session.startedAt)}, {duration(Date.parse(session.lastEventAt) - Date.parse(session.startedAt))}</span>
       {#if session.model}<span>{session.model}</span>{/if}
       {#if session.outputTokens}<span>{short(session.outputTokens)} jetons écrits</span>{/if}

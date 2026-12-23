@@ -7,7 +7,9 @@ export const time = (iso: string) => clock.format(new Date(iso));
 export const date = (iso: string) => day.format(new Date(iso));
 export const short = (n: number) => compact.format(n);
 export const count = (n: number, one: string, many = `${one}s`) => `${plain.format(n)} ${n > 1 ? many : one}`;
-export const folder = (cwd: string | null) => cwd?.split(/[\\/]/).filter(Boolean).at(-1) ?? 'Sans dossier';
+/** Où travaille l'agent : son dossier, ou son nom s'il n'en a pas (un agent qui ne touche pas à des fichiers). */
+export const place = (session?: { cwd: string | null; agent: string }) =>
+  session?.cwd?.split(/[\\/]/).filter(Boolean).at(-1) ?? session?.agent ?? 'une session';
 
 export function duration(ms: number): string {
   if (ms < 1000) return `${ms} ms`;

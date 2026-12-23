@@ -1,6 +1,6 @@
 <script lang="ts">
   import { answerApproval, type Approval } from './api';
-  import { folder } from './format';
+  import { place } from './format';
   import { store } from './state.svelte';
 
   let { approval }: { approval: Approval } = $props();
@@ -32,7 +32,7 @@
   <div class="what">
     <h2>{rules.join(', ')}</h2>
     <p>
-      L’agent attend dans {folder(session?.cwd ?? null)}. Sans réponse dans {seconds} s, la question sera posée dans son
+      L’agent attend dans {place(session)}. Sans réponse dans {seconds} s, la question sera posée dans son
       terminal.
     </p>
     <pre>{approval.tool} · {content}</pre>
