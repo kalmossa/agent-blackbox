@@ -17,6 +17,7 @@
     "db:seed": "npm run db:seed -w api",
     "hooks": "node sensors/claude-code/settings.mjs",
     "import": "node sensors/claude-code/import.mjs",
+    "demo": "node sensors/demo.mjs",
     "rebuild": "npm run rebuild -w api",
     "dev:api": "npm run dev -w api",
     "dev:web": "npm run dev -w web",
@@ -24,7 +25,7 @@
     "check": "npm run check -w api && npm run check -w web",
     "bench": "node scripts/analyzer.mjs -m bench",
     "test:analyzer": "node scripts/analyzer.mjs -m pytest -q",
-    "test": "node --test \"sensors/**/*.test.mjs\" && npm run test -w api",
+    "test": "node --test \"sensors/**/*.test.mjs\" && npm run test -w api && npm run test -w web",
     "test:integration": "node scripts/test-integration.mjs"
   },
   "allowScripts": {
