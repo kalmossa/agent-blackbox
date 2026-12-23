@@ -1,6 +1,7 @@
 // Vrai Kafka, vrai PostgreSQL. Tenants et topic uniques à chaque lancement.
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { NestFactory } from '@nestjs/core';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -613,5 +614,33 @@ describe('serveur MCP', () => {
     expect(await status('/v1/approvals/x', bearer)).toBe(403);
     expect(await status('/v1/sessions', bearer, 'GET')).toBe(403);
     expect(await status('/mcp', bearer, 'GET')).toBe(404);
+  });
+});
+
+describe('OpenTelemetry', () => {
+  const export_ = (body: Uint8Array<ArrayBuffer> | string, headers: Record<string, string>) =>
+    fetch(`${url}/v1/traces`, { method: 'POST', headers, body });
+  const binary = { 'content-type': 'application/x-protobuf', 'x-api-key': keyOf(tenants[0]) };
+
+  it('enregistre un vrai agent LangGraph, sans doublon si un envoi est répété', async () => {
+    const bodies = [1, 2, 3].map((n) => new Uint8Array(readFileSync(new URL(`../fixtures/langgraph-${n}.otlp`, import.meta.url))));
+    for (const body of [bodies[0]!, bodies[1]!, bodies[1]!, bodies[2]!]) {
+      const res = await export_(body, binary);
+      expect([res.status, res.headers.get('content-type'), (await res.arrayBuffer()).byteLength]).toEqual([200, 'application/x-protobuf', 0]);
+    }
+    const mine = async () => (await json<{ id: string; agent: string; title: string; errorCount: number; status: string; eventCount: number }[]>('/v1/sessions'))
+      .find((s) => s.agent === 'agent-boutique');
+    await expect.poll(async () => (await mine())?.status, { timeout: 20_000 }).toBe('ENDED');
+    const session = (await mine())!;
+    expect(session).toMatchObject({ errorCount: 1, eventCount: 20, title: '[Démo] Rembourse les commandes 1042 et 1043, et préviens chaque client.' });
+    expect(await json(`/v1/sessions/${session.id}/integrity`)).toMatchObject({ valid: true, checked: 20 });
+  });
+
+  it('exige la clé du capteur et refuse un envoi illisible', async () => {
+    const type = { 'content-type': 'application/json' };
+    expect((await export_('{}', type)).status).toBe(401);
+    expect((await export_('{}', { ...type, ...identity(tenants[0], 'OPERATOR') })).status).toBe(403);
+    expect((await export_('{}', { ...type, 'x-api-key': keyOf(tenants[0]) })).status).toBe(200);
+    expect((await export_('n’importe quoi', binary)).status).toBe(400);
   });
 });
