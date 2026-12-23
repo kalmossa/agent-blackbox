@@ -50,6 +50,7 @@
       events = merge(e, events);
       findings = merge(f, findings);
       failed = false;
+      if (!integrity) void verify();
       if (!loaded) {
         loaded = true;
         selected = start();
@@ -74,7 +75,6 @@
 
   onMount(() => {
     void load();
-    void verify();
     return store.watch((e, f) => {
       const mine = <T extends { sessionId: string }>(items: T[]) => items.filter((i) => i.sessionId === session.id);
       events = merge(events, mine(e));
@@ -83,9 +83,9 @@
   });
 
   // Après une coupure du direct, on recharge ce qui a pu manquer.
-  let wasConnected = false;
+  let wasConnected = store.connected;
   $effect(() => {
-    if (store.connected && !wasConnected && loaded) void load();
+    if (store.connected && !wasConnected) void load();
     wasConnected = store.connected;
   });
 
@@ -119,7 +119,7 @@
       <span>{folder(session.cwd)}</span>
       <span>{date(session.startedAt)}, {duration(Date.parse(session.lastEventAt) - Date.parse(session.startedAt))}</span>
       {#if session.model}<span>{session.model}</span>{/if}
-      <span>{short(session.outputTokens)} jetons écrits</span>
+      {#if session.outputTokens}<span>{short(session.outputTokens)} jetons écrits</span>{/if}
       <span class={{ high: session.errorCount > 0 }}>{count(session.errorCount, 'échec')}</span>
       <span>{session.source === 'IMPORT' ? 'Importée' : session.status === 'ACTIVE' ? 'En cours' : 'Enregistrée en direct'}</span>
       {#if integrity}
@@ -193,6 +193,8 @@
     .back { display: inline-block; margin-bottom: 8px; }
     .recorder { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .play { justify-self: start; }
-    .split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+    article { overflow-y: auto; }
+    .findings { max-height: none; }
+    .split { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: 46vh auto; }
   }
 </style>

@@ -86,7 +86,7 @@ export class SessionsController {
         filter((message) => message.tenantId === tenantId),
         map(({ type, data }) => ({ type, data })),
       ),
-      interval(20_000).pipe(map(() => ({ type: 'ping', data: '' }))),
+      interval(5_000).pipe(map(() => ({ type: 'ping', data: '' }))),
     );
   }
 }

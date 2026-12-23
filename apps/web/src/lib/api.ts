@@ -84,12 +84,44 @@ type StreamHandlers = {
   down: () => void;
 };
 
+const RETRY_MS = 2_000;
+/** Le serveur envoie un signe de vie toutes les 5 s. Au-delà, la ligne est coupée, même si rien ne le dit. */
+const SILENCE_MS = 12_000;
+
 export function subscribe(on: StreamHandlers): () => void {
-  const source = new EventSource('/v1/stream');
-  for (const type of ['event', 'finding', 'approval'] as const) {
-    source.addEventListener(type, (message) => on[type](JSON.parse(message.data)));
+  let source: EventSource;
+  let timer: ReturnType<typeof setTimeout>;
+
+  const retry = () => {
+    on.down();
+    source.close();
+    clearTimeout(timer);
+    timer = setTimeout(connect, RETRY_MS);
+  };
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(retry, SILENCE_MS);
+  };
+  function connect() {
+    source = new EventSource('/v1/stream');
+    for (const type of ['event', 'finding', 'approval'] as const) {
+      source.addEventListener(type, (message) => {
+        alive();
+        on[type](JSON.parse(message.data));
+      });
+    }
+    source.addEventListener('ping', alive);
+    source.onopen = () => {
+      alive();
+      on.open();
+    };
+    // EventSource abandonne pour de bon si le serveur répond une erreur : on relance nous-mêmes.
+    source.onerror = retry;
   }
-  source.onopen = on.open;
-  source.onerror = on.down;
-  return () => source.close();
+
+  connect();
+  return () => {
+    clearTimeout(timer);
+    source.close();
+  };
 }
