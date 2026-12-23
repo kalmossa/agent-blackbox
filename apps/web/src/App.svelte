@@ -1,123 +1,117 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { listEvents, listSessions, subscribe, type AgentEvent, type Session } from './lib/api';
-  import Timeline from './lib/Timeline.svelte';
+  import ApprovalCard from './lib/ApprovalCard.svelte';
+  import Approvals from './lib/Approvals.svelte';
+  import Rules from './lib/Rules.svelte';
+  import SessionList from './lib/SessionList.svelte';
+  import SessionView from './lib/SessionView.svelte';
+  import { store } from './lib/state.svelte';
 
-  let sessions = $state<Session[]>([]);
-  let selected = $state<string | null>(null);
-  let events = $state<AgentEvent[]>([]);
-  let connected = $state(false);
-  let loaded = $state(false);
-  let error = $state('');
+  // Adresses : #/s/<session>/<événement>, #/validations, #/regles
+  let hash = $state(location.hash);
+  const route = $derived(hash.replace(/^#\//, '').split('/').map(decodeURIComponent));
+  const page = $derived(route[0] === 'validations' || route[0] === 'regles' ? route[0] : 'sessions');
+  const sessionId = $derived(page === 'sessions' ? (route[1] ?? null) : null);
+  const session = $derived(store.sessions.find((s) => s.id === sessionId));
+  const waiting = $derived(store.pending.length);
 
-  const current = $derived(sessions.find((s) => s.id === selected));
-  const folder = (cwd: string | null) => cwd?.split(/[\\/]/).filter(Boolean).at(-1) ?? 'Sans dossier';
-  const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  onMount(() => store.start());
 
-  async function refresh() {
-    try {
-      sessions = await listSessions();
-      loaded = true;
-      error = '';
-      if (!selected && sessions[0]) await open(sessions[0].id);
-    } catch {
-      error = 'API injoignable. Vérifie que Docker et `npm run dev:api` tournent.';
+  $effect(() => {
+    document.title = waiting > 0 ? `(${waiting}) Boîte noire` : 'Boîte noire';
+  });
+
+  // Sur grand écran, la première session s'ouvre d'elle-même. Sur téléphone, on montre la liste.
+  $effect(() => {
+    const first = store.sessions[0];
+    if (page === 'sessions' && !sessionId && first && matchMedia('(min-width: 900px)').matches) {
+      location.replace(`#/s/${encodeURIComponent(first.id)}`);
     }
-  }
-
-  async function open(id: string) {
-    if (selected !== id) events = [];
-    selected = id;
-    const fetched = await listEvents(id);
-    if (selected !== id) return; // l'utilisateur a changé de session entre-temps
-    // Garde ce que le direct a livré pendant le chargement.
-    const known = new Set(fetched.map((e) => e.id));
-    events = [...fetched, ...events.filter((e) => !known.has(e.id))];
-  }
-
-  function receive(event: AgentEvent) {
-    if (event.sessionId === selected && !events.some((e) => e.id === event.id)) {
-      events = [...events, event];
-    }
-    const session = sessions.find((s) => s.id === event.sessionId);
-    if (!session) return void refresh();
-    session.eventCount += 1;
-    session.lastEventAt = event.occurredAt;
-    session.status = event.type === 'session_end' ? 'ENDED' : 'ACTIVE';
-  }
-
-  onMount(() => {
-    void refresh();
-    return subscribe(
-      receive,
-      () => {
-        connected = true;
-        void refresh();
-        if (selected) void open(selected);
-      },
-      () => (connected = false),
-    );
   });
 </script>
 
-<div class="app">
-  <aside>
-    <header>
-      <h1>Boîte noire</h1>
-      <span class={['live', { on: connected }]}>{connected ? 'En direct' : 'Déconnecté'}</span>
-    </header>
-    <nav aria-label="Sessions">
-      {#each sessions as session (session.id)}
-        <button
-          class="session"
-          aria-current={session.id === selected}
-          onclick={() => open(session.id)}
-        >
-          <strong>{folder(session.cwd)}</strong>
-          <span>{date.format(new Date(session.startedAt))}</span>
-          <span>
-            {session.eventCount} événements · {session.status === 'ACTIVE' ? 'ouverte' : 'terminée'}
-          </span>
-        </button>
-      {/each}
-    </nav>
-  </aside>
+<svelte:window onhashchange={() => (hash = location.hash)} />
 
-  <main>
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if current}
-      {#key current.id}
-        <Timeline title={folder(current.cwd)} subtitle={current.agent} {events} />
-      {/key}
-    {:else if loaded}
-      <section class="empty">
-        <h2>Aucune session enregistrée</h2>
-        <p>Branche le capteur sur un projet, puis lance Claude Code dedans :</p>
-        <code>node scripts/hook-settings.mjs</code>
-      </section>
+<div class="app">
+  <header class="bar">
+    <a class="logo" href="#/">
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+        <rect width="20" height="20" rx="3" fill="var(--brand)" />
+        <path d="M3 10h3l2-5 3 10 2-5h4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" />
+      </svg>
+      Boîte noire
+    </a>
+    <nav aria-label="Pages">
+      <a href="#/" aria-current={page === 'sessions' ? 'page' : undefined}>Sessions</a>
+      <a href="#/validations" aria-current={page === 'validations' ? 'page' : undefined}>
+        Validations{#if waiting}<b class="badge">{waiting}</b>{/if}
+      </a>
+      <a href="#/regles" aria-current={page === 'regles' ? 'page' : undefined}>Règles</a>
+    </nav>
+    <span class={['live', { on: store.connected }]}>{store.connected ? 'En direct' : 'Déconnecté'}</span>
+  </header>
+
+  {#if store.error}<p class="error" role="alert">{store.error}</p>{/if}
+
+  {#if page === 'validations'}
+    <Approvals />
+  {:else if page === 'regles'}
+    <Rules />
+  {:else}
+    {#if waiting}
+      <div class="waiting"><ApprovalCard approval={store.pending[0]!} /></div>
     {/if}
-  </main>
+    <div class={['sessions', { opened: sessionId !== null }]}>
+      <SessionList selected={sessionId} />
+      <main>
+        {#if session}
+          {#key session.id}<SessionView {session} target={route[2] ?? null} />{/key}
+        {:else if store.loaded && store.sessions.length === 0}
+          <section class="empty">
+            <h1>Aucune session enregistrée</h1>
+            <p>Importe des sessions Claude Code déjà faites :</p>
+            <code>npm run import -- ~/.claude/projects/mon-projet</code>
+            <p>Ou enregistre les prochaines en direct, avec les hooks donnés par :</p>
+            <code>npm run hooks</code>
+            <p>Pour voir l’outil sans rien brancher :</p>
+            <code>npm run demo</code>
+          </section>
+        {:else if store.loaded && sessionId}
+          <section class="empty"><h1>Cette session n’existe pas</h1><a href="#/">Voir les sessions</a></section>
+        {/if}
+      </main>
+    </div>
+  {/if}
 </div>
 
 <style>
-  .app { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 100vh; }
-  aside { background: var(--panel); border-right: 1px solid var(--line); height: 100vh; position: sticky; top: 0; overflow-y: auto; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 20px 16px 12px; }
-  h1 { font-size: 18px; margin: 0; }
-  .live { font-size: 12px; color: var(--muted); }
-  .live::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
-  .live.on::before { background: var(--ok); }
-  nav { display: grid; gap: 4px; padding: 8px; }
-  .session { display: grid; text-align: left; padding: 10px 12px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
-  .session span { font-size: 13px; color: var(--muted); }
-  .session:hover { background: var(--bg); }
-  .session[aria-current='true'] { background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
-  main { padding: 28px clamp(16px, 4vw, 48px); }
-  .error { color: var(--bad); }
-  .empty { max-width: 48ch; margin-top: 12vh; }
-  .empty code { font-family: var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; display: inline-block; }
-  @media (max-width: 760px) {
-    .app { grid-template-columns: minmax(0, 1fr); }
-    aside { position: static; height: auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .app { height: 100%; display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: stretch; gap: 28px; height: 48px; flex: none; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .bar a { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
+  .logo { font-weight: 700; }
+  nav { display: flex; gap: 20px; }
+  nav a { color: var(--muted); border-block: 2px solid transparent; }
+  nav a:hover { color: var(--text); }
+  nav a[aria-current] { color: var(--text); border-bottom-color: var(--action); }
+  .badge { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--caution); color: var(--bg); font-size: 12px; line-height: 18px; text-align: center; }
+  .live { margin-left: auto; align-self: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .live::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--muted); }
+  .live.on::before { background: var(--normal); border-color: var(--normal); }
+  .error { padding: 10px 16px; color: var(--alert); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .waiting { padding: 12px 16px 0; }
+  .sessions { flex: 1; min-height: 0; display: grid; grid-template-columns: 288px minmax(0, 1fr); }
+  main { min-width: 0; min-height: 0; }
+  .empty { max-width: 56ch; margin: 12vh auto 0; padding: 0 16px; display: grid; gap: 10px; }
+  .empty h1 { font-size: 20px; margin-bottom: 6px; }
+  .empty code { font-family: var(--mono); padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow-x: auto; }
+  .empty a { color: var(--action); }
+  @media (max-width: 899px) {
+    .bar { gap: 16px; padding: 0 12px; }
+    nav { gap: 14px; }
+    .live { font-size: 0; }
+    .live::before { margin: 0; }
+    .sessions { grid-template-columns: minmax(0, 1fr); }
+    .sessions.opened > :global(aside), .sessions:not(.opened) > main { display: none; }
   }
+  @media (max-width: 420px) { .logo { font-size: 0; gap: 0; } }
 </style>
