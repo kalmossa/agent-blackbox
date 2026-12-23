@@ -56,6 +56,36 @@ gcloud container clusters delete blackbox --region=europe-west9
 gcloud compute addresses delete blackbox --global
 ```
 
+### Un essai d'une journée, avec Datadog
+
+Pour voir l'outil tourner sur un vrai GKE sans rien garder : pas de domaine, pas d'adresse publique, et une commande qui
+supprime tout. Écrit et contrôlé en CI, **pas encore lancé sur un vrai projet**.
+
+**Avant de commencer**
+
+- Google Cloud : l'[essai gratuit](https://docs.cloud.google.com/free/docs/free-cloud-features) donne 300 $ pour 90 jours.
+  Il demande une carte à l'inscription. Google indique ne rien facturer tant que tu ne passes pas toi-même en compte payant,
+  mais peut bloquer un petit montant pour vérifier la carte.
+- Datadog : [essai de 14 jours](https://www.datadoghq.com/free-datadog-trial/), puis une clé dans Organization Settings, API Keys.
+
+**Le jour même**, dans [Cloud Shell](https://shell.cloud.google.com), un terminal dans le navigateur qui a déjà les outils :
+
+```sh
+git clone https://github.com/kalmossa/agent-blackbox && cd agent-blackbox
+gcloud config set project MON-PROJET
+bash scripts/gke-essai.sh up      # demande ton accord, puis la clé Datadog
+```
+
+Captures utiles : la page du cluster et ses charges de travail dans Google Cloud, `kubectl -n blackbox get pods`, puis dans
+Datadog le service `blackbox-api` (APM) et une trace qui traverse HTTP, Kafka et PostgreSQL. Cache l'identifiant du projet et
+ton adresse. `bash scripts/gke-essai.sh demo` renvoie des sessions fictives, pour avoir des courbes.
+
+**Avant de fermer** :
+
+```sh
+bash scripts/gke-essai.sh down    # supprime tout, et montre ce qui resterait
+```
+
 ## Brancher un poste sur l'outil déployé
 
 Sur le poste où tourne l'agent, dans `.env` : `BLACKBOX_URL=https://ton-domaine` et la `BLACKBOX_API_KEY` du serveur.
