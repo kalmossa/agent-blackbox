@@ -19,7 +19,7 @@
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w api && npm run build -w web",
     "check": "npm run check -w api && npm run check -w web",
-    "test": "node --test \"hook/*.test.mjs\" && npm run test -w api",
+    "test": "node --test \"sensors/**/*.test.mjs\" && npm run test -w api",
     "test:integration": "node scripts/test-integration.mjs"
   },
   "allowScripts": {

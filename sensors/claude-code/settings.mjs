@@ -1,7 +1,7 @@
 // Affiche la configuration des hooks à coller dans le .claude/settings.json du projet à surveiller.
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('../hook/blackbox-hook.mjs', import.meta.url)).replaceAll('\\', '/');
+const script = fileURLToPath(new URL('./hook.mjs', import.meta.url)).replaceAll('\\', '/');
 const entry = (matcher) => [
   { ...(matcher && { matcher }), hooks: [{ type: 'command', command: `node "${script}"`, timeout: 5 }] },
 ];

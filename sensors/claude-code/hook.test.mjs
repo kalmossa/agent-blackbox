@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { toEvent } from './blackbox-hook.mjs';
+import { toEvent } from './hook.mjs';
 
 const id = '7b0c2f0e-5d0a-4d5e-9a55-0d3f6a1b2c3d';
 const now = new Date('2026-12-23T10:00:00Z');
@@ -27,7 +27,7 @@ test('ignore les hooks inconnus', () => {
 });
 
 test('ne bloque jamais l’agent, même avec une entrée illisible', () => {
-  const run = spawnSync(process.execPath, [fileURLToPath(new URL('./blackbox-hook.mjs', import.meta.url))], {
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('./hook.mjs', import.meta.url))], {
     input: 'pas du json', encoding: 'utf8',
   });
   assert.equal(run.status, 0);
