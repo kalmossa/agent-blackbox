@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import {
     type AgentEvent, checkIntegrity, type Finding, type Integrity, listEvents, listFindings, type Session,
   } from './api';
+  import { Tamper } from './demo';
   import { count, date, duration, place, short } from './format';
   import Investigation from './Investigation.svelte';
   import { store } from './state.svelte';
@@ -74,6 +75,20 @@
     integrity = await checkIntegrity(session.id).catch(() => undefined);
   }
 
+  // Une session suivie en direct est recontrôlée en entier quand elle se termine.
+  $effect(() => {
+    if (session.status === 'ENDED' && untrack(() => loaded)) void verify();
+  });
+
+  /** Démo : montre l'étape réécrite, puis refait le contrôle. */
+  let rewrites = $state(0);
+  function forged(event: AgentEvent | null) {
+    rewrites++;
+    const at = event ? indexes.get(event.id) : undefined;
+    if (at !== undefined) select(at);
+    void verify();
+  }
+
   onMount(() => {
     void load();
     return store.watch((e, f) => {
@@ -130,6 +145,7 @@
             : `Enregistrement altéré après ${count(integrity.checked, 'événement')}`}
         </button>
       {/if}
+      {#if Tamper}<Tamper sessionId={session.id} possible={session.errorCount > 0} onchange={forged} />{/if}
     </p>
   </header>
 
@@ -160,12 +176,14 @@
     <div class="split">
       <StepList {steps} {current} {flagged} onselect={select} />
       {#if step}
-        <StepDetail
-          {step}
-          number={current + 1}
-          findings={located.filter((l) => l.indexes.includes(current))}
-          onselect={select}
-        />
+        {#key rewrites}
+          <StepDetail
+            {step}
+            number={current + 1}
+            findings={located.filter((l) => l.indexes.includes(current))}
+            onselect={select}
+          />
+        {/key}
       {/if}
     </div>
   {/if}
