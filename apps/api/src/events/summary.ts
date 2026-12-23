@@ -1,7 +1,17 @@
 import type { JournalEvent } from './event.schema.js';
 
-const firstLine = (value: unknown) =>
-  typeof value === 'string' ? (value.trim().split('\n', 1)[0] ?? '').slice(0, 240).toWellFormed() : '';
+const MAX = 240;
+
+/** Première ligne utile : une consigne commence souvent par une image collée. */
+const firstLine = (value: unknown) => {
+  if (typeof value !== 'string') return '';
+  const lines = value.split('\n').map((line) => line.replace(/^(\s*\[image\])+/i, '').trim());
+  return (lines.find(Boolean) ?? value.trim()).slice(0, MAX).toWellFormed();
+};
+
+/** `cd "/un/long/chemin" && npm test` : seul `npm test` dit ce que fait la commande. */
+const withoutCd = (command: unknown) =>
+  typeof command === 'string' ? command.replace(/^\s*cd\s+("[^"]*"|'[^']*'|[^\s;&]+)\s*(&&|;|\n)\s*/, '') : command;
 
 /** Une ligne lisible par événement, calculée une fois à l'écriture. */
 export function summarize({ type, payload: p }: Pick<JournalEvent, 'type' | 'payload'>): string {
@@ -9,8 +19,9 @@ export function summarize({ type, payload: p }: Pick<JournalEvent, 'type' | 'pay
     case 'tool_request': {
       const input = (p.tool_input ?? {}) as Record<string, unknown>;
       return firstLine(
-        input.command ?? input.file_path ?? input.notebook_path ?? input.pattern ?? input.url ??
-          input.query ?? input.description ?? input.prompt ?? input.skill,
+        withoutCd(input.command) ?? input.file_path ?? input.notebook_path ?? input.pattern ?? input.url ??
+          input.query ?? input.description ?? input.prompt ?? input.skill ??
+          Object.values(input).find((value) => typeof value === 'string'),
       );
     }
     case 'tool_error':
