@@ -38,10 +38,12 @@
     <pre>{approval.tool} · {content}</pre>
     {#if failed}<p class="high" role="alert">La réponse n’est pas passée : la demande a pu expirer.</p>{/if}
   </div>
+  {#if store.user?.role === 'OPERATOR'}
   <div class="answers">
     <button class="button" disabled={sending} onclick={() => answer(false)}>Refuser</button>
     <button class="button primary" disabled={sending} onclick={() => answer(true)}>Autoriser</button>
   </div>
+  {/if}
 </section>
 
 <style>

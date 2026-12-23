@@ -51,20 +51,34 @@ export type Approval = {
   createdAt: string;
   expiresAt: string;
   decidedAt: string | null;
+  decidedBy: string | null;
 };
 export type Action = 'off' | 'flag' | 'ask' | 'deny';
 export type Policy = { id: string; title: string; description: string; action: Action };
+
+export type User = { name: string; role: 'READER' | 'OPERATOR' };
+export type AuditEntry = { id: string; at: string; actor: string; action: string; detail: string };
+
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+  }
+}
 
 async function call<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const res = await fetch(`/v1/${path}`, {
     method,
     ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  if (!res.ok) throw new ApiError(res.status);
+  return res.status === 204 ? (undefined as T) : res.json();
 }
 
 const enc = encodeURIComponent;
+export const login = (name: string, password: string) => call<User>('auth/login', 'POST', { name, password });
+export const logout = () => call<void>('auth/logout', 'POST');
+export const me = () => call<User>('auth/me');
+export const listAudit = () => call<AuditEntry[]>('audit');
 export const listSessions = () => call<Session[]>('sessions');
 export const listEvents = (id: string) => call<AgentEvent[]>(`sessions/${enc(id)}/events`);
 export const listFindings = (id: string) => call<Finding[]>(`sessions/${enc(id)}/findings`);

@@ -19,12 +19,13 @@
     <h2>Déjà traitées</h2>
     <div class="scroll">
       <table>
-        <thead><tr><th>Date</th><th>Réponse</th><th>Outil</th><th>Action demandée</th></tr></thead>
+        <thead><tr><th>Date</th><th>Réponse</th><th>Par</th><th>Outil</th><th>Action demandée</th></tr></thead>
         <tbody>
           {#each past as a (a.id)}
             <tr>
               <td>{date(a.createdAt)}</td>
               <td class={{ high: a.status === 'DENIED', ok: a.status === 'ALLOWED' }}>{STATUS[a.status]}</td>
+              <td>{a.decidedBy ?? ''}</td>
               <td>{a.tool}</td>
               <td class="action"><a href={`#/s/${encodeURIComponent(a.sessionId)}`}>{a.summary}</a></td>
             </tr>

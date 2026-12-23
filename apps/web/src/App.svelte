@@ -1,21 +1,37 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { logout } from './lib/api';
   import ApprovalCard from './lib/ApprovalCard.svelte';
   import Approvals from './lib/Approvals.svelte';
+  import Audit from './lib/Audit.svelte';
+  import Login from './lib/Login.svelte';
   import Rules from './lib/Rules.svelte';
   import SessionList from './lib/SessionList.svelte';
   import SessionView from './lib/SessionView.svelte';
   import { store } from './lib/state.svelte';
 
-  // Adresses : #/s/<session>/<événement>, #/validations, #/regles
+  // Adresses : #/s/<session>/<événement>, #/validations, #/regles, #/acces
   let hash = $state(location.hash);
   const route = $derived(hash.replace(/^#\//, '').split('/').map(decodeURIComponent));
-  const page = $derived(route[0] === 'validations' || route[0] === 'regles' ? route[0] : 'sessions');
+  const page = $derived(['validations', 'regles', 'acces'].includes(route[0]!) ? route[0] : 'sessions');
+  const operator = $derived(store.user?.role === 'OPERATOR');
   const sessionId = $derived(page === 'sessions' ? (route[1] ?? null) : null);
   const session = $derived(store.sessions.find((s) => s.id === sessionId));
   const waiting = $derived(store.pending.length);
 
-  onMount(() => store.start());
+  onMount(() => void store.resume());
+
+  $effect(() => {
+    if (store.user) return untrack(() => store.start());
+  });
+
+  async function leave() {
+    try {
+      await logout();
+    } finally {
+      location.reload(); // repart d'une page vide : rien ne reste en mémoire
+    }
+  }
 
   $effect(() => {
     document.title = waiting > 0 ? `(${waiting}) Boîte noire` : 'Boîte noire';
@@ -33,6 +49,7 @@
 <svelte:window onhashchange={() => (hash = location.hash)} />
 
 <div class="app">
+  {#if store.user}
   <header class="bar">
     <a class="logo" href="#/">
       <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
@@ -47,13 +64,20 @@
         Validations{#if waiting}<b class="badge">{waiting}</b>{/if}
       </a>
       <a href="#/regles" aria-current={page === 'regles' ? 'page' : undefined}>Règles</a>
+      {#if operator}<a href="#/acces" aria-current={page === 'acces' ? 'page' : undefined}>Accès</a>{/if}
     </nav>
-    <span class={['live', { on: store.connected }]}>{store.connected ? 'En direct' : 'Déconnecté'}</span>
+    <span class={['live', { on: store.connected }]}>{store.connected ? 'En direct' : 'Hors ligne'}</span>
+    <button class="leave" title={`Connecté : ${store.user.name}`} onclick={leave}>Quitter</button>
   </header>
+  {/if}
 
   {#if store.error}<p class="error" role="alert">{store.error}</p>{/if}
 
-  {#if page === 'validations'}
+  {#if !store.user}
+    {#if store.user === null}<Login />{/if}
+  {:else if page === 'acces' && operator}
+    <Audit />
+  {:else if page === 'validations'}
     <Approvals />
   {:else if page === 'regles'}
     <Rules />
@@ -97,6 +121,8 @@
   .live { margin-left: auto; align-self: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .live::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--muted); }
   .live.on::before { background: var(--normal); border-color: var(--normal); }
+  .leave { align-self: center; padding: 4px 0; border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .leave:hover { color: var(--text); text-decoration: underline; }
   .error { padding: 10px 16px; color: var(--alert); background: var(--panel); border-bottom: 1px solid var(--line); }
   .waiting { padding: 12px 16px 0; }
   .sessions { flex: 1; min-height: 0; display: grid; grid-template-columns: 288px minmax(0, 1fr); }

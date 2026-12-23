@@ -1,6 +1,6 @@
 import {
-  type AgentEvent, type Approval, type Finding, listApprovals, listPolicies, listSessions, type Policy,
-  type Session, subscribe,
+  type AgentEvent, ApiError, type Approval, type Finding, listApprovals, listPolicies, listSessions, me, type Policy,
+  type Session, subscribe, type User,
 } from './api';
 
 const FLUSH_MS = 150;
@@ -8,6 +8,8 @@ const RETRY_MS = 2_000;
 
 /** État partagé de l'application, tenu à jour par le direct. */
 class Store {
+  /** `undefined` : pas encore vérifié. `null` : personne n'est connecté. */
+  user = $state.raw<User | null | undefined>(undefined);
   sessions = $state.raw<Session[]>([]);
   approvals = $state.raw<Approval[]>([]);
   policies = $state.raw<Policy[]>([]);
@@ -26,6 +28,28 @@ class Store {
   private findings: Finding[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private retry: ReturnType<typeof setTimeout> | undefined;
+
+  /** Reprend la connexion du navigateur, si elle est encore valable. */
+  async resume(): Promise<void> {
+    try {
+      this.user = await me();
+      this.error = '';
+    } catch (cause) {
+      if (this.signedOut(cause)) return;
+      this.error = 'L’API ne répond pas. Vérifie que Docker et l’API tournent.';
+      setTimeout(() => void this.resume(), RETRY_MS);
+    }
+  }
+
+  private signedOut(cause: unknown): boolean {
+    if (!(cause instanceof ApiError) || cause.status !== 401) return false;
+    // Rien de la session précédente ne doit rester à l'écran.
+    [this.sessions, this.approvals, this.policies] = [[], [], []];
+    this.loaded = false;
+    this.error = '';
+    this.user = null;
+    return true;
+  }
 
   start(): () => void {
     void this.refresh();
@@ -63,8 +87,9 @@ class Store {
       ]);
       this.loaded = true;
       this.error = '';
-    } catch {
-      this.error = 'L’API ne répond pas. Vérifie que Docker et « npm run dev:api » tournent.';
+    } catch (cause) {
+      if (this.signedOut(cause)) return;
+      this.error = 'L’API ne répond pas. Vérifie que Docker et l’API tournent.';
       this.retry = setTimeout(() => void this.refresh(), RETRY_MS);
     }
   }

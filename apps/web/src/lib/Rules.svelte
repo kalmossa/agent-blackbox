@@ -4,6 +4,7 @@
 
   const ACTIONS: [Action, string][] = [['off', 'Ignorer'], ['flag', 'Noter'], ['ask', 'Demander'], ['deny', 'Refuser']];
   let error = $state('');
+  const operator = $derived(store.user?.role === 'OPERATOR');
 
   async function change(id: string, action: Action) {
     const before = store.policies;
@@ -24,9 +25,10 @@
     Chaque outil passe par ces règles avant d’être exécuté. « Noter » laisse passer et marque l’étape. « Demander » arrête
     l’agent jusqu’à ta réponse. « Refuser » bloque sans demander.
   </p>
+  {#if !operator}<p class="intro">Ton compte est en lecture seule : tu ne peux pas les changer.</p>{/if}
   {#if error}<p class="high" role="alert">{error}</p>{/if}
   {#each store.policies as policy (policy.id)}
-    <fieldset>
+    <fieldset disabled={!operator}>
       <legend>{policy.title}</legend>
       <p>{policy.description}</p>
       <div class="choices">
@@ -56,6 +58,8 @@
   .choices input:checked + span { background: var(--action); color: var(--on-action); }
   .deny input:checked + span { background: var(--alert); color: var(--bg); }
   .ask input:checked + span { background: var(--caution); color: var(--bg); }
+  fieldset:disabled .choices { opacity: 0.6; }
+  fieldset:disabled input { cursor: not-allowed; }
   .choices input:focus-visible + span { outline: 2px solid var(--action); outline-offset: -4px; }
   @media (max-width: 720px) {
     fieldset { grid-template-columns: minmax(0, 1fr); gap: 8px; }
