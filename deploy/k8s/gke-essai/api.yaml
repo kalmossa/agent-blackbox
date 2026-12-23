@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api }
+spec:
+  template:
+    metadata:
+      labels:
+        tags.datadoghq.com/service: blackbox-api
+        tags.datadoghq.com/env: essai
+    spec:
+      containers:
+        - name: api
+          env:
+            - { name: DD_TRACE_ENABLED, value: "true" }
+            - { name: DD_AGENT_HOST, value: datadog.datadog.svc.cluster.local }
+            - { name: DD_SERVICE, value: blackbox-api }
+            - { name: DD_ENV, value: essai }

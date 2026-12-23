@@ -1,0 +1,15 @@
+# Agent Datadog pour GKE Autopilot : traces et mesures de l'API, rien de plus. La clé vient du secret « datadog-key ».
+fullnameOverride: datadog
+datadog:
+  apiKeyExistingSecret: datadog-key
+  clusterName: blackbox
+  kubelet: { useApiServer: true }
+  apm: { portEnabled: true }
+  dogstatsd: { nonLocalTraffic: true }
+  logs: { enabled: false }
+agents:
+  containers:
+    # Les valeurs par défaut d'Autopilot sont trop basses : l'agent serait arrêté faute de mémoire.
+    agent: { resources: { requests: { cpu: 200m, memory: 256Mi } } }
+    traceAgent: { resources: { requests: { cpu: 100m, memory: 200Mi } } }
+providers: { gke: { autopilot: true } }
