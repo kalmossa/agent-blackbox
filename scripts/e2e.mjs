@@ -1,5 +1,7 @@
 // Bout en bout, avec l'API et l'analyseur démarrés : capteur → Kafka → PostgreSQL et Python → constats.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { sendDemo } from '../sensors/demo.mjs';
 
@@ -11,9 +13,24 @@ const EXPECTED = [
 const TIMEOUT_MS = 60_000;
 
 const ids = await sendDemo();
+
+// Compte en lecture seule, le temps du test : lire demande une connexion, ici aussi.
+const name = `e2e-${randomBytes(4).toString('hex')}`;
+const password = randomBytes(16).toString('hex');
+const user = (args, input = '') =>
+  execFileSync(process.execPath, ['apps/api/dist/cli/user.js', ...args], { input, stdio: ['pipe', 'ignore', 'inherit'] });
+user(['add', name, '--reader'], password);
+process.on('exit', () => user(['remove', name]));
+const login = await fetch(`${process.env.BLACKBOX_URL}/v1/auth/login`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ name, password }),
+});
+assert.equal(login.status, 200);
+const cookie = login.headers.get('set-cookie').split(';')[0];
 const get = async (path) => {
   const res = await fetch(`${process.env.BLACKBOX_URL}/v1/${path}`, {
-    headers: { 'x-api-key': process.env.BLACKBOX_OPERATOR_KEY },
+    headers: { cookie },
   });
   if (!res.ok) throw new Error(`${path} : HTTP ${res.status}`);
   return res.json();
