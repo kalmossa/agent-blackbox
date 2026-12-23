@@ -61,6 +61,19 @@ gcloud compute addresses delete blackbox --global
 Sur le poste où tourne l'agent, dans `.env` : `BLACKBOX_URL=https://ton-domaine` et la `BLACKBOX_API_KEY` du serveur.
 C'est la bonne disposition : l'agent ne peut plus toucher ni à la base, ni au journal, ni aux comptes.
 
+## Agent enquêteur
+
+Désactivé tant que `INVESTIGATOR_MODEL` est vide. Avec Claude, la clé va dans un secret, jamais dans un fichier du dépôt :
+
+```sh
+kubectl -n blackbox create secret generic investigator \
+  --from-literal=INVESTIGATOR_MODEL=claude-opus-5-6 --from-literal=ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY"
+kubectl -n blackbox rollout restart deploy/api
+```
+
+Avec `compose.prod.yml`, les mêmes variables se mettent dans `.env`. Pour un modèle Ollama sur la même machine :
+`INVESTIGATOR_URL=http://host.docker.internal:11434`.
+
 ## Datadog
 
 L'API envoie des traces (HTTP, PostgreSQL, Kafka) et quatre chiffres : événements reçus, décisions, constats, et temps

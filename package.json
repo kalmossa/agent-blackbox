@@ -28,6 +28,7 @@
     "build": "npm run build -w api && npm run build -w web",
     "check": "npm run check -w api && npm run check -w web",
     "bench": "node scripts/analyzer.mjs -m bench",
+    "bench:agent": "npm run -s bench:agent -w api --",
     "test:analyzer": "node scripts/analyzer.mjs -m pytest -q",
     "test": "node --test \"sensors/**/*.test.mjs\" && npm run test -w api && npm run test -w web",
     "test:e2e": "node scripts/e2e.mjs",
