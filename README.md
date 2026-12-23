@@ -147,6 +147,10 @@ Les détecteurs ne reconnaissent que des fautes prévues d'avance. L'enquêteur,
 « c'est poussé », « le serveur tourne sur le port 8000 », « les 240 clients sont migrés ». On clique sur **Enquêter** dans
 une session, avec une question si on veut.
 
+![L’enquêteur a trouvé que le test avait été affaibli, avec les étapes qui le prouvent](docs/enquete.jpg)
+
+*Session fictive, enquête réelle du modèle local.*
+
 1. Il lit la demande et la réponse finale de l'agent.
    Les constats des détecteurs lui sont donnés comme pistes à vérifier.
 2. Il choisit ses outils : `list_steps`, `read_step`, `search`. Il lit le résultat, puis recommence.
