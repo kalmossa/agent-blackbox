@@ -37,7 +37,7 @@ jobs:
       - run: npm ci
       - run: npm run setup
       - run: npm run check
-      # Le code publié ne doit contenir aucune faille connue grave.
+      # Bloque sur « critical ». Une faille « high » reste connue : tar, utilisé seulement à l’installation du client Kafka.
       - run: npm audit --omit=dev --audit-level=critical
       - run: npm test
       - run: npm run build
