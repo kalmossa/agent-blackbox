@@ -3,6 +3,7 @@ dist/
 dist-demo/
 .env
 .local/
+.review/
 apps/api/src/generated/
 *.log
 .venv/
