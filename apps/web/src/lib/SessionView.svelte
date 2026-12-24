@@ -129,7 +129,7 @@
 
 <article>
   <header>
-    <a class="back" href="#/">← Sessions</a>
+    <a class="back" href="#/sessions">← Sessions</a>
     <h1 title={session.title}>{session.title ?? 'Session sans consigne'}</h1>
     <p class="facts">
       <span>{place(session)}</span>

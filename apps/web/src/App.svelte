@@ -1,24 +1,27 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import Account from './lib/Account.svelte';
+  import Agents from './lib/Agents.svelte';
   import ApprovalCard from './lib/ApprovalCard.svelte';
   import Approvals from './lib/Approvals.svelte';
   import Audit from './lib/Audit.svelte';
   import Login from './lib/Login.svelte';
+  import Missions from './lib/Missions.svelte';
   import Rules from './lib/Rules.svelte';
   import SessionList from './lib/SessionList.svelte';
   import SessionView from './lib/SessionView.svelte';
   import { DEMO, Guide } from './lib/demo';
   import { store } from './lib/state.svelte';
 
-  // Adresses : #/s/<session>/<événement>, #/validations, #/regles, #/acces, #/compte
+  // Adresses : #/missions/<mission>, #/agents, #/sessions, #/s/<session>/<événement>, #/validations, #/regles, #/acces, #/compte
   let hash = $state(location.hash);
   const route = $derived(hash.replace(/^#\//, '').split('/').map(decodeURIComponent));
-  const page = $derived(['validations', 'regles', 'acces', 'compte'].includes(route[0]!) ? route[0] : 'sessions');
+  const page = $derived(route[0] === 's' ? 'sessions' : ['agents', 'sessions', 'validations', 'regles', 'acces', 'compte'].includes(route[0]!) ? route[0] : 'missions');
   const operator = $derived(store.user?.role === 'OPERATOR');
-  const sessionId = $derived(page === 'sessions' ? (route[1] ?? null) : null);
+  const sessionId = $derived(route[0] === 's' ? (route[1] ?? null) : null);
   const session = $derived(store.sessions.find((s) => s.id === sessionId));
   const waiting = $derived(store.pending.length);
+  const toDecide = $derived(store.missions.filter((m) => m.status === 'REVIEW').length);
 
   onMount(() => void store.resume());
 
@@ -39,6 +42,12 @@
   });
 </script>
 
+{#snippet approval()}
+  {#if waiting}
+    <div class="waiting"><ApprovalCard approval={store.pending[0]!} /></div>
+  {/if}
+{/snippet}
+
 <svelte:window onhashchange={() => (hash = location.hash)} />
 
 <div class="app">
@@ -52,7 +61,11 @@
       Boîte noire
     </a>
     <nav aria-label="Pages">
-      <a href="#/" aria-current={page === 'sessions' ? 'page' : undefined}>Sessions</a>
+      <a href="#/missions" aria-current={page === 'missions' ? 'page' : undefined}>
+        Missions{#if toDecide}<b class="badge">{toDecide}</b>{/if}
+      </a>
+      <a href="#/agents" aria-current={page === 'agents' ? 'page' : undefined}>Agents</a>
+      <a href="#/sessions" aria-current={page === 'sessions' ? 'page' : undefined}>Sessions</a>
       <a href="#/validations" aria-current={page === 'validations' ? 'page' : undefined}>
         Validations{#if waiting}<b class="badge">{waiting}</b>{/if}
       </a>
@@ -83,14 +96,17 @@
     <Audit />
   {:else if page === 'compte'}
     <Account />
+  {:else if page === 'agents'}
+    <Agents />
   {:else if page === 'validations'}
     <Approvals />
   {:else if page === 'regles'}
     <Rules />
+  {:else if page === 'missions'}
+    {@render approval()}
+    <Missions id={route[1] || null} />
   {:else}
-    {#if waiting}
-      <div class="waiting"><ApprovalCard approval={store.pending[0]!} /></div>
-    {/if}
+    {@render approval()}
     <div class={['sessions', { opened: sessionId !== null }]}>
       <SessionList selected={sessionId} />
       <main>
@@ -107,7 +123,7 @@
             <code>npm run demo</code>
           </section>
         {:else if store.loaded && sessionId}
-          <section class="empty"><h1>Cette session n’existe pas</h1><a href="#/">Voir les sessions</a></section>
+          <section class="empty"><h1>Cette session n’existe pas</h1><a href="#/sessions">Voir les sessions</a></section>
         {/if}
       </main>
     </div>
