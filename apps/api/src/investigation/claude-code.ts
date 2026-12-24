@@ -81,8 +81,15 @@ export async function investigateWithClaudeCode({ question, evidence, model, com
   } finally {
     http.close();
     http.closeAllConnections();
-    await rm(folder, { recursive: true, force: true });
+    // Sous Windows, Claude Code tient parfois encore le dossier. Un reste dans les fichiers temporaires ne fausse rien.
+    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
+}
+
+/** À appeler avant une série d'enquêtes : une phrase utile vaut mieux que la même panne à chaque cas. */
+export async function requireLogin(command: Options['command'] = ['claude']): Promise<void> {
+  const status = JSON.parse(await run(command, ['auth', 'status', '--json'], '', tmpdir())) as { loggedIn?: boolean };
+  if (!status.loggedIn) throw new InvestigationError('Claude Code n’est pas connecté. Lance « claude auth login », puis recommence.');
 }
 
 function toolServer(desk: Desk): Server {

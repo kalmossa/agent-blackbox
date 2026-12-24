@@ -6,7 +6,7 @@ import 'reflect-metadata';
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
 import { DEFAULT_QUESTION, investigate, type Outcome } from '../investigation/agent.js';
-import { investigateWithClaudeCode } from '../investigation/claude-code.js';
+import { investigateWithClaudeCode, requireLogin } from '../investigation/claude-code.js';
 import { createModel } from '../investigation/model.js';
 import { type Case, HELD_OUT, toCases, TUNING } from './cases.js';
 
@@ -21,7 +21,12 @@ const { values } = parseArgs({
 });
 const config = loadConfig();
 const subscription = values['claude-code'];
-if (!subscription && !config.INVESTIGATOR_MODEL) throw new Error('INVESTIGATOR_MODEL est vide : choisis un modèle dans .env.');
+const fail = (message: string): never => {
+  console.error(message);
+  process.exit(1);
+};
+if (!subscription && !config.INVESTIGATOR_MODEL) fail('INVESTIGATOR_MODEL est vide : choisis un modèle dans .env.');
+if (subscription) await requireLogin().catch((error: Error) => fail(error.message));
 const callModel = createModel(config);
 let model = subscription ?? config.INVESTIGATOR_MODEL;
 
