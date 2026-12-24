@@ -42,7 +42,7 @@ empty folder. No single command was dangerous. It happened during my own trials,
 4. The black box runs the project's tests itself, runs the detectors, and the investigator checks the claim.
 5. You decide: **keep** (merged into your project, never forced), **discard**, or **send back** with the problems already listed.
 
-The local agent completed six real missions on the sample project. Claude Code as a mission agent has only been tested with a
+The local agent completed seven real missions on the sample project. Claude Code as a mission agent has only been tested with a
 fake one so far.
 
 ## How it works

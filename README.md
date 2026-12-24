@@ -104,7 +104,7 @@ Deux agents sont possibles :
 | Coût | gratuit | ton abonnement |
 | Où vont les fichiers lus | nulle part | chez Anthropic |
 | Bon pour | Petites corrections. Il se trompe plus | Travaux plus longs |
-| Essayé | Six vraies missions sur le projet d'exemple | **Pas encore avec le vrai Claude Code**, seulement avec un faux dans les tests |
+| Essayé | Sept vraies missions sur le projet d'exemple | **Pas encore avec le vrai Claude Code**, seulement avec un faux dans les tests |
 
 `npm start` installe un petit projet d'exemple, une boutique avec un vrai bug. Pour ajouter le tien :
 
@@ -112,9 +112,9 @@ Deux agents sont possibles :
 npm run project -- add C:\chemin\du\projet --check "npm test" --prepare "npm ci"
 ```
 
-**Ce que ça a donné** sur le projet d'exemple, avec le modèle local : bug de remise trouvé et corrigé en 1 min 18, code promo
+**Ce que ça a donné** sur le projet d'exemple, avec le modèle local : bug de remise trouvé et corrigé deux fois sur deux, en 1 min 18 et 2 min 24, code promo
 ajouté avec ses tests en 4 min 17 (il s'est trompé deux fois avant d'y arriver), une correction demandée puis faite en 41 s.
-Le ménage a été demandé trois fois : accordé et fait, refusé et respecté, sans réponse et contourné. Six essais ne font pas
+Le ménage a été demandé trois fois : accordé et fait, refusé et respecté, sans réponse et contourné. Sept essais ne font pas
 une statistique.
 
 ## Le projet en chiffres
