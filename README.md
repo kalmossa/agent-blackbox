@@ -125,7 +125,7 @@ une statistique.
 | Mensonges trouvés par l'enquêteur, avec un petit modèle local comme avec Claude | 14 / 14, avec 1 fausse accusation sur 14 |
 | Événements réels analysés pour mesurer les détecteurs | 96 663, dans 110 sessions |
 | Reconstruction de la base depuis le journal | 9 841 événements en 6 secondes |
-| Tests automatiques, dont 52 sur de vrais Kafka, PostgreSQL et conteneurs | 325 |
+| Tests automatiques, dont 54 sur de vrais Kafka, PostgreSQL et conteneurs | 327 |
 
 Les scores se lisent avec leurs limites : voir [l'enquêteur](#est-il-fiable-) et [les détecteurs](#les-détecteurs-sont-ils-fiables-).
 

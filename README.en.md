@@ -164,7 +164,7 @@ npm run demo         # three fictional sessions, in another terminal
 
 ## Tests
 
-325 automated tests, 52 of them on real Kafka, PostgreSQL and containers. On every push, CI also runs the whole path from sensor to
+327 automated tests, 54 of them on real Kafka, PostgreSQL and containers. On every push, CI also runs the whole path from sensor to
 finding, then does it again in a throwaway Kubernetes cluster.
 
 ## Known limits
