@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { steady } from './agents.mjs';
 import { cleanEnv, runClaude } from './claude.mjs';
 import { firstMessage, runLocal, trim } from './local.mjs';
 
@@ -105,4 +106,15 @@ test('Claude Code : une panne est expliquée', async () => {
   const file = join(root, 'panne.mjs');
   writeFileSync(file, 'console.log(JSON.stringify({ is_error: true, result: "Not logged in" }))');
   await assert.rejects(runClaude({ id: 'x', instruction: '', folder: root, root, sandbox, command: [process.execPath, file] }), /Not logged in/);
+});
+
+test('un agent n’est déclaré indisponible qu’après deux échecs de suite', () => {
+  const up = { id: 'a', ready: true, reason: '' };
+  const down = { id: 'a', ready: false, reason: 'panne' };
+  const first = steady([], [up]);
+  const second = steady(first, [down]);
+  assert.equal(second[0].ready, true);
+  assert.equal(steady(second, [down])[0].reason, 'panne');
+  assert.equal(steady(second, [up])[0].failures, 0);
+  assert.equal(steady([], [down])[0].ready, false); // au démarrage, on le dit tout de suite
 });
