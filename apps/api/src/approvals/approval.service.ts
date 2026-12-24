@@ -40,9 +40,7 @@ export class ApprovalService {
     }
     if (verdict.action !== 'ask') return { decision: 'none', reason: '' };
 
-    const askedAt = Date.now();
-    const { status, decidedBy } = await this.waitForHuman(event);
-    metrics.approvalWait(Date.now() - askedAt);
+    const { status, decidedBy } = await metrics.approvalWait(() => this.waitForHuman(event));
     const decision: Decision =
       status === 'ALLOWED'
         ? { decision: 'allow', reason: `Autorisé par ${decidedBy} : ${titles}.` }
