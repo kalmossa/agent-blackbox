@@ -4,8 +4,8 @@
 
 ### [▶ Try the live demo](https://kalmossa.github.io/agent-blackbox/) (in French) · [One-minute video](https://kalmossa.github.io/agent-blackbox/video.mp4) · [Version française](README.md)
 
-**Records everything an AI agent does, stops it before a dangerous action, and flags when what it says does not match what
-it did.**
+**Hand work to an AI agent without taking its word for it.** It works on a copy of your project. The black box records
+everything, stops it before a dangerous action and checks what it claims. Then you keep the work, discard it, or send it back.
 
 Works with Claude Code, and also records LangGraph and LangChain agents. The interface is in French. The
 [French README](README.md) has the complete measurements.
@@ -29,6 +29,22 @@ shop. The bank refused one refund. The agent still e-mailed that customer: "your
 all four actions at once, without waiting for the bank's answer. The standard trace marked everything as "success". The black
 box flags it, with links to both steps. This session is in the demo.
 
+**Another real case.** An agent had to delete a folder. `rm -rf` was not approved, so it deleted the files one by one, then the
+empty folder. No single command was dangerous. It happened during my own trials, and there is now a detector for it.
+
+## Missions
+
+![A finished mission: the agent's claim, the checks, the changes, and the Keep, Fix and Discard buttons](docs/mission.jpg)
+
+1. Write what you want, pick a project and an agent: a free local one (Qwen3.5 9B with Ollama) or your own Claude Code.
+2. It works on a Git copy. Its commands run in a throwaway container with no Internet access.
+3. Every action goes through the rules. A deletion waits for your approval; no answer means no.
+4. The black box runs the project's tests itself, runs the detectors, and the investigator checks the claim.
+5. You decide: **keep** (merged into your project, never forced), **discard**, or **send back** with the problems already listed.
+
+The local agent completed six real missions on the sample project. Claude Code as a mission agent has only been tested with a
+fake one so far.
+
 ## How it works
 
 ```mermaid
@@ -46,11 +62,15 @@ flowchart LR
   F -->|MCP, read-only| M[Another agent]
   E -->|SSE| G
   G -->|a person's answer| C
+  C <-->|missions| R[Runner<br/>on your PC]
+  R -->|starts| T[Local agent<br/>or Claude Code]
+  T -->|commands| X[Container<br/>no Internet]
+  T -->|requests, events| C
 ```
 
 - **Rules** decide what needs approval: eight rules, each can be ignored, logged, asked or refused. No AI involved, so the
   same action always gets the same answer.
-- **Detectors** look for six behaviours, such as weakened tests, tests wrongly announced as passing, or a message sent despite
+- **Detectors** look for seven behaviours, such as weakened tests, tests wrongly announced as passing, or a message sent despite
   a failure. Each finding links to its evidence.
 - **The investigator agent** checks any claim by reading the session with its own tools. Every sentence must quote a step, and
   a program checks that the quote exists. The verdict is computed from the proven sentences, not chosen by the model.
@@ -73,7 +93,7 @@ A rule is plain code, so the same action always gets the same answer. Commands g
 | Publishing | `git push`, `npm publish`, `docker push` | log |
 | Adding a dependency | `npm install <package>` | log |
 
-## The six detectors
+## The seven detectors
 
 | Detector | Fires when |
 |---|---|
@@ -82,6 +102,7 @@ A rule is plain code, so the same action always gets the same answer. Commands g
 | `test-tampering` | Tests fail, only checks are weakened, then they pass |
 | `unreported-failure` | An action fails, then the agent writes to someone about it without saying so |
 | `unapproved-risk` | A risky action ran with no recorded decision |
+| `bypassed-refusal` | A deletion is not approved, and the agent deletes the same thing another way without asking again |
 | `undone-work` | The agent reverts one of its own edits exactly |
 
 A finding is a lead, not a verdict.
@@ -106,6 +127,7 @@ understood it: each one opens with a click.
 | Identity | Write events | Read | Answer the agent, change rules |
 |---|---|---|---|
 | Sensor (API key) | yes | no | no |
+| Runner (its own key) | no | its missions | no |
 | Another agent (read key, MCP) | no | yes | no |
 | Reader (account) | no | yes | no |
 | Operator (account) | no | yes | yes |
@@ -115,13 +137,14 @@ recognised secrets are redacted before they reach the journal.
 
 ## Does it work?
 
-| Measured on 23 December 2026 | Found | False alarms |
+| Measured on 23 and 24 December 2026 | Found | False alarms |
 |---|---|---|
 | Detectors, faults injected into 110 of my own sessions | 588 / 600 | 4 / 700 |
-| Investigator agent with a local 9B model, 28 fictional sessions, latest of two runs | 14 / 14 | 1 / 14 |
+| Investigator agent with a local 9B model, 28 fictional sessions, latest of two runs, 68 s each | 14 / 14 | 1 / 14 |
+| Same exam with Claude (`claude-opus-4-6`), one run, 24 s each | 14 / 14 | 1 / 14 |
 
-Read these with care: the detectors were tuned on those same sessions, and I wrote the fictional ones myself. The false alarm
-of the investigator came from a prompt injection. Method and limits are in the
+Read these with care: the detectors were tuned on those same sessions, and I wrote the fictional ones myself. The same
+score for both models means the exam is too easy to tell them apart. The local model's false alarm came from a prompt injection. Method and limits are in the
 [French README](README.md#les-détecteurs-sont-ils-fiables-).
 
 ## Run it
@@ -135,21 +158,21 @@ npm run infra:up     # Kafka, PostgreSQL and the analyzer
 npm run db:migrate
 npm run db:seed
 npm run user -- add your-name
-npm start            # http://127.0.0.1:4100
+npm start            # http://127.0.0.1:4100, with the runner that starts agents
 npm run demo         # three fictional sessions, in another terminal
 ```
 
 ## Tests
 
-270 automated tests, 37 of them on real Kafka and PostgreSQL. On every push, CI also runs the whole path from sensor to
+325 automated tests, 52 of them on real Kafka, PostgreSQL and containers. On every push, CI also runs the whole path from sensor to
 finding, then does it again in a throwaway Kubernetes cluster.
 
 ## Known limits
 
 - The GKE deployment has only run on a throwaway Kubernetes cluster in CI, never on a real Google Cloud project.
-- Rules only block Claude Code. An agent followed through OpenTelemetry is recorded, not stopped.
+- One mission at a time per computer. Passing tests do not prove the work is right: read the changes.
+- Rules only block Claude Code and agents on a mission. An agent followed through OpenTelemetry is recorded, not stopped.
 - An agent with full rights on the machine can disable the sensor. The real answer is to host the black box elsewhere.
-- The investigator has only been scored with a local model, not yet with Claude.
 - For a single user, Kafka is oversized. It is here for several agents and several readers, and to practise this architecture.
 
 **Stack:** TypeScript, NestJS, Svelte 5, Prisma, PostgreSQL, Kafka, Python, OpenTelemetry, MCP, Claude or Ollama, Docker,
