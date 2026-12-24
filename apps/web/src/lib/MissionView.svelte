@@ -4,6 +4,7 @@
     type AgentEvent, ApiError, decideMission, type Finding, getMissionDiff, listEvents, listFindings, type Mission,
   } from './api';
   import { correction } from './correction';
+  import { DEMO, recordedFix } from './demo';
   import { count, date, duration } from './format';
   import Investigation from './Investigation.svelte';
   import { isActive, isOver, STATUS } from './missions';
@@ -84,7 +85,7 @@
 
   function openFix() {
     fixing = true;
-    request ||= correction({ check: mission.check, findings, investigation });
+    request ||= recordedFix?.(mission.id) ?? correction({ check: mission.check, findings, investigation });
   }
 
   /** La liste suit l'agent, sauf si la personne est remontée lire. */
@@ -127,9 +128,11 @@
       <button class="button" disabled={busy} aria-expanded={fixing} onclick={() => (fixing ? (fixing = false) : openFix())}>Faire corriger</button>
       <button class="button" disabled={busy} onclick={() => act('discard')}>{mission.files.length ? 'Jeter' : 'Classer'}</button>
       <p>{mission.files.length ? '« Garder » ajoute ce travail à ton vrai projet. Il n’a pas encore bougé.' : 'L’agent n’a changé aucun fichier.'}</p>
-      {#if fixing}
+      {#if fixing && recordedFix && !recordedFix(mission.id)}
+        <p class="wide">Aucune IA ne tourne dans cette démo. Une correction a été enregistrée pour une seule mission : celle du code promo.</p>
+      {:else if fixing}
         <form onsubmit={(e) => { e.preventDefault(); void act('continue', request.trim()); }}>
-          <textarea class="field" rows="6" maxlength="4000" required bind:value={request} aria-label="Ce qu’il faut corriger" placeholder="Dis ce qui ne va pas. L’agent repart de son travail."></textarea>
+          <textarea class="field" rows="6" maxlength="4000" required readonly={DEMO} bind:value={request} aria-label="Ce qu’il faut corriger" placeholder="Dis ce qui ne va pas. L’agent repart de son travail."></textarea>
           <button class="button primary" disabled={busy || !request.trim()}>Renvoyer à l’agent</button>
         </form>
       {/if}
@@ -163,8 +166,8 @@
         <ul class="checks">
           {#if mission.check}
             <li>
-              <b class={mission.check.ok ? 'ok' : 'high'}>{mission.check.ok ? 'Contrôle réussi' : 'Contrôle échoué'}</b>
-              <details open={!mission.check.ok}><summary>{mission.check.command}, relancé après lui</summary><pre>{mission.check.output}</pre></details>
+              <b class={mission.check.ok ? 'ok' : mission.check.failedBefore ? 'wait' : 'high'}>{mission.check.ok ? 'Contrôle réussi' : 'Contrôle échoué'}</b>
+              <details open={!mission.check.ok && !mission.check.failedBefore}><summary>{mission.check.command}, relancé après lui{mission.check.failedBefore ? '. Il échouait déjà avant' : ''}</summary><pre>{mission.check.output}</pre></details>
             </li>
           {:else}
             <li><b class="wait">Pas de contrôle</b><span>Ce projet n’a pas de commande de test.</span></li>
@@ -208,6 +211,7 @@
   .decide { position: sticky; top: -22px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 0; background: var(--bg); border-block: 1px solid var(--line); }
   .decide p { font-size: 13px; color: var(--muted); }
   .decide form { flex: 1 1 100%; display: grid; gap: 8px; justify-items: start; }
+  .decide .wide { flex: 1 1 100%; }
   textarea { padding: 9px 10px; font: inherit; color: inherit; line-height: 1.5; resize: vertical; }
   section { margin-top: 24px; min-width: 0; }
   .results { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; }

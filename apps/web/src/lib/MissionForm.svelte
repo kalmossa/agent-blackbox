@@ -9,6 +9,10 @@
   const label = (p: (typeof projects)[number]) => (runners.length > 1 ? `${p.name} (${p.runner.name})` : p.name);
 
   let instruction = $state(store.draft);
+  // La démo ne sait rejouer que les exemples : le premier est déjà choisi.
+  $effect(() => {
+    if (DEMO && !instruction) instruction = projects[0]?.ideas[0] ?? '';
+  });
   let chosenProject = $state('');
   let chosenAgent = $state('');
   let sending = $state(false);

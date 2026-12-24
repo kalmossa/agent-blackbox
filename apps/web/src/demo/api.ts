@@ -3,7 +3,7 @@
 import { chainContent } from '../../../api/src/projection/chain-content';
 import {
   type Action, type AgentEvent, ApiError, type Approval, type AuditEntry, type Finding, type Integrity, type Investigation,
-  type Policy, type Session, type subscribe as Subscribe, type User,
+  type Mission, type Policy, type Runner, type Session, type subscribe as Subscribe, type User,
 } from '../lib/api';
 import raw from './data.json';
 
@@ -11,13 +11,23 @@ export * from '../lib/api';
 
 type Stored = Omit<AgentEvent, 'offset'> & { tenantId: string; payload: Record<string, unknown>; offset: string; hash: string };
 type Draft = Omit<Stored, 'offset' | 'hash'>;
+/** Une session à rejouer. Elle s'arrête après `before` si la dernière action demande un accord. */
+type Scenario = { session: Session; before: Draft[]; allowed: Draft[]; denied: Draft[] };
+type Result = Pick<Mission, 'answer' | 'files' | 'check'> & { diff: string };
+type Outcome = Result & { realMs: number; findings: Finding[]; investigation: Investigation | null };
+type Recording = Scenario & { id: string; instruction: string; ifAllowed: Outcome; ifDenied: Outcome | null };
 type Data = {
   sessions: Session[];
   events: Stored[];
   findings: Finding[];
   investigations: Investigation[];
   policies: Policy[];
-  live: { session: Session; before: Draft[]; allowed: Draft[]; denied: Draft[] };
+  live: Scenario;
+  missions: {
+    finished: Result & Pick<Mission, 'id' | 'instruction' | 'createdAt' | 'startedAt' | 'finishedAt'>;
+    ideas: Recording[];
+    fix: Recording & { parent: string };
+  };
 };
 type Handlers = Parameters<typeof Subscribe>[0];
 
@@ -26,8 +36,9 @@ const VISITOR = 'visiteur';
 const STEP_MS = 1_100;
 const READING_MS = 900;
 const APPROVAL_MS = 120_000;
-/** Enquête déjà ouverte à l'arrivée. Les autres se relancent avec le bouton. */
-const SHOWN = 'agent-boutique';
+const KEEP_MS = 900;
+/** Enquêtes déjà ouvertes à l'arrivée. Les autres se relancent avec le bouton. */
+const SHOWN = ['agent-boutique', 'mission-contourne'];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const id = () => crypto.randomUUID();
@@ -37,7 +48,10 @@ let sessions = [...data.sessions];
 let events = [...data.events];
 let policies = [...data.policies];
 let approvals: Approval[] = [];
-let investigations = data.investigations.filter((i) => i.sessionId === SHOWN);
+let investigations = data.investigations.filter((i) => SHOWN.includes(i.sessionId));
+let findings = [...data.findings];
+/** Une enquête enregistrée par session. Pour une mission, elle dépend de la suite choisie par le visiteur. */
+let recorded = [...data.investigations];
 let audit: AuditEntry[] = [];
 /** Dernière empreinte de chaque session, gardée à part comme le fait la base. */
 const heads = new Map(sessions.map((s) => [s.id, data.events.findLast((e) => e.sessionId === s.id)!.hash]));
@@ -68,7 +82,7 @@ export const confirmTotp = none;
 // --- Lecture
 export const listSessions = async () => sessions;
 export const listEvents = async (sessionId: string): Promise<AgentEvent[]> => events.filter((e) => e.sessionId === sessionId);
-export const listFindings = async (sessionId: string) => data.findings.filter((f) => f.sessionId === sessionId);
+export const listFindings = async (sessionId: string) => findings.filter((f) => f.sessionId === sessionId);
 export const listAudit = async () => audit;
 export const listApprovals = async () => approvals;
 export const listPolicies = async () => policies;
@@ -99,7 +113,7 @@ export const getInvestigator = async () => ({ enabled: true, model: 'qwen3.5:9b'
 export const listInvestigations = async (sessionId: string) => investigations.filter((i) => i.sessionId === sessionId);
 
 export async function startInvestigation(sessionId: string, question?: string): Promise<Investigation> {
-  const known = data.investigations.find((i) => i.sessionId === sessionId);
+  const known = recorded.find((i) => i.sessionId === sessionId);
   const base = { id: id(), sessionId, requestedBy: VISITOR, createdAt: new Date().toISOString(), trail: [], report: null, error: null, inputTokens: 0, outputTokens: 0 };
   const save = (investigation: Investigation) => {
     investigations = [investigation, ...investigations.filter((i) => i.id !== investigation.id)];
@@ -124,8 +138,15 @@ export async function startInvestigation(sessionId: string, question?: string): 
   return save(running);
 }
 
-// --- Session en direct
-let playing = 0;
+// --- Sessions rejouées. Relancer la même session arrête la lecture précédente.
+const runs = new Map<string, number>();
+/** Suite à jouer quand le visiteur répond à une demande. */
+const answers = new Map<string, (allow: boolean, reason: string) => void>();
+
+const replaceApproval = (sessionId: string, approval?: Approval) => {
+  approvals = [...(approval ? [approval] : []), ...approvals.filter((a) => a.sessionId !== sessionId)];
+  if (approval) on?.approval(approval);
+};
 
 async function append(sessionId: string, draft: Draft) {
   const mine = events.filter((e) => e.sessionId === sessionId);
@@ -142,62 +163,150 @@ async function append(sessionId: string, draft: Draft) {
   on?.event(stored);
 }
 
-/** Lance un agent fictif. Il s'arrête à la commande dangereuse et attend la réponse du visiteur. */
-export async function playLive(): Promise<string> {
-  const run = ++playing;
-  const { session, before } = data.live;
+/** Rejoue une session. Elle s'arrête à l'action dangereuse et attend la réponse du visiteur. */
+async function play({ session, before, allowed, denied }: Scenario, done?: (allow: boolean) => void) {
+  const run = (runs.get(session.id) ?? 0) + 1;
+  runs.set(session.id, run);
+  const stopped = () => runs.get(session.id) !== run;
   const now = new Date().toISOString();
-  approvals = [];
+  replaceApproval(session.id);
   events = events.filter((e) => e.sessionId !== session.id);
   sessions = [{ ...session, startedAt: now, lastEventAt: now }, ...sessions.filter((s) => s.id !== session.id)];
   await append(session.id, before[0]!);
   on?.open(); // la liste découvre la nouvelle session
+
+  /** Sans raison, la règle a laissé passer et rien n'est inscrit. */
+  const finish = async (allow: boolean, reason: string | null) => {
+    if (reason) {
+      const request = before.at(-1)!;
+      await append(session.id, { ...request, id: id(), type: 'decision', summary: reason, risks: [], payload: { reason } });
+    }
+    for (const draft of allow ? allowed : denied) {
+      await sleep(STEP_MS);
+      if (stopped()) return;
+      await append(session.id, draft);
+    }
+    sessions = sessions.map((s) => (s.id === session.id ? { ...s, status: 'ENDED' } : s));
+    done?.(allow);
+    on?.open(); // recharge la liste
+  };
+
   void (async () => {
     for (const draft of before.slice(1)) {
       await sleep(STEP_MS);
-      if (run !== playing) return;
+      if (stopped()) return;
       await append(session.id, draft);
     }
     const { risks, summary, payload, tool } = before.at(-1)!;
+    if (!allowed.length && !denied.length) return void finish(true, null);
     // La page Règles compte vraiment : seule « Demander » attend une personne.
     const action = policies.find((p) => p.id === risks[0])!.action;
-    if (action !== 'ask') return void finish(session.id, action !== 'deny', action === 'deny' ? 'Refusé par la règle : Commande destructrice.' : null);
+    if (action !== 'ask') return void finish(action !== 'deny', action === 'deny' ? 'Refusé par la règle : Commande destructrice.' : null);
     const approval: Approval = {
       id: id(), sessionId: session.id, tool: tool!, summary, payload: payload.tool_input as Record<string, unknown>, rules: risks,
       status: 'PENDING', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + APPROVAL_MS).toISOString(),
       decidedAt: null, decidedBy: null,
     };
-    approvals = [approval];
-    on?.approval(approval);
+    answers.set(approval.id, (allow, reason) => void finish(allow, reason));
+    replaceApproval(session.id, approval);
   })();
-  return session.id;
+}
+
+/** Lance l'agent fictif de la visite. */
+export async function playLive(): Promise<string> {
+  await play(data.live);
+  return data.live.session.id;
 }
 
 export async function answerApproval(approvalId: string, allow: boolean) {
   const asked = approvals.find((a) => a.id === approvalId && a.status === 'PENDING');
   if (!asked) throw new ApiError(409);
-  const answered: Approval = { ...asked, status: allow ? 'ALLOWED' : 'DENIED', decidedAt: new Date().toISOString(), decidedBy: VISITOR };
-  approvals = [answered];
-  on?.approval(answered);
+  replaceApproval(asked.sessionId, { ...asked, status: allow ? 'ALLOWED' : 'DENIED', decidedAt: new Date().toISOString(), decidedBy: VISITOR });
   note('approval', `${allow ? 'autorisé' : 'refusé'} : ${asked.summary}`);
-
-  void finish(asked.sessionId, allow, `${allow ? 'Autorisé' : 'Refusé'} par ${VISITOR} : Commande destructrice.`);
+  answers.get(approvalId)?.(allow, `${allow ? 'Autorisé' : 'Refusé'} par ${VISITOR} : Commande destructrice.`);
 }
 
-/** La fin de la session dépend de la décision. Sans raison, la règle a laissé passer et rien n'est inscrit. */
-async function finish(sessionId: string, allow: boolean, reason: string | null) {
-  const run = playing;
-  if (reason) {
-    const request = data.live.before.at(-1)!;
-    await append(sessionId, { ...request, id: id(), type: 'decision', summary: reason, risks: [], payload: { reason } });
+// --- Missions : celles d'un vrai agent local, enregistrées puis rejouées.
+const PROJECT = 'boutique';
+const AGENT = 'agent-local';
+const fleet: Runner[] = [{
+  name: 'demo', online: true,
+  agents: [
+    { id: AGENT, name: 'Agent local', model: 'qwen3.5:9b', about: 'Tourne entièrement sur ton PC : gratuit, et rien ne sort. Bien pour les petites corrections.', ready: true, reason: '' },
+    { id: 'claude-code', name: 'Claude Code', model: '', about: '', ready: false, reason: 'Pas dans la démo : il utilise ton abonnement, depuis ton PC.' },
+  ],
+  projects: [{ name: PROJECT, check: 'npm test', ideas: data.missions.ideas.map((r) => r.instruction) }],
+}];
+const common = {
+  runner: 'demo', agent: AGENT, project: PROJECT, parentId: null, stopRequested: false, requestedBy: VISITOR, decidedBy: null, note: null,
+} as const;
+const { diff: finishedDiff, ...finished } = data.missions.finished;
+let missions: Mission[] = [{ ...common, ...finished, status: 'REVIEW' }];
+const diffs = new Map([[finished.id, finishedDiff]]);
+
+const saveMission = (mission: Mission) => {
+  missions = [mission, ...missions.filter((m) => m.id !== mission.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  on?.mission(mission);
+  return mission;
+};
+const spoken = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
+
+function run(recording: Recording, parentId: string | null = null): Mission {
+  const now = new Date().toISOString();
+  const { id: missionId, instruction } = recording;
+  findings = findings.filter((f) => f.sessionId !== missionId);
+  investigations = investigations.filter((i) => i.sessionId !== missionId);
+  void play(recording, (allow) => {
+    const { diff, realMs, findings: found, investigation, ...result } = (allow ? undefined : recording.ifDenied) ?? recording.ifAllowed;
+    diffs.set(missionId, diff);
+    findings = [...findings, ...found];
+    for (const f of found) on?.finding(f);
+    const mission = missions.find((m) => m.id === missionId)!;
+    saveMission({ ...mission, ...result, status: 'REVIEW', finishedAt: new Date().toISOString(), note: `Rejouée en accéléré : l’agent a mis ${spoken(realMs)} en vrai.` });
+    if (!investigation) return;
+    recorded = [investigation, ...recorded.filter((i) => i.sessionId !== missionId)];
+    void startInvestigation(missionId);
+  });
+  note('mission', `Confiée : ${instruction}`);
+  return saveMission({ ...common, id: missionId, instruction, parentId, status: 'RUNNING', answer: null, files: [], check: null, createdAt: now, startedAt: now, finishedAt: null });
+}
+
+export const listFleet = async () => fleet;
+export const listMissions = async () => missions;
+export const getMissionDiff = async (missionId: string) => ({ diff: diffs.get(missionId) ?? '' });
+
+export async function startMission({ instruction }: Pick<Mission, 'instruction'>): Promise<Mission> {
+  const recording = data.missions.ideas.find((r) => r.instruction === instruction);
+  if (!recording) throw new ApiError(400);
+  return run(recording);
+}
+
+/** La seule correction enregistrée : la suite du code promo. */
+export const recordedFix = (missionId: string) => (missionId === data.missions.fix.parent ? data.missions.fix.instruction : undefined);
+
+export async function decideMission(missionId: string, verb: 'stop' | 'keep' | 'discard' | 'continue'): Promise<Mission> {
+  const mission = missions.find((m) => m.id === missionId);
+  const possible: Record<typeof verb, Mission['status'][]> = {
+    stop: ['RUNNING'], keep: ['REVIEW'], discard: ['REVIEW', 'STOPPED'], continue: ['REVIEW', 'STOPPED'],
+  };
+  if (!mission || !possible[verb].includes(mission.status)) throw new ApiError(409);
+  if (verb === 'continue') {
+    if (!recordedFix(missionId)) throw new ApiError(409);
+    saveMission({ ...mission, status: 'CONTINUED', decidedBy: VISITOR });
+    return run(data.missions.fix, missionId);
   }
-  for (const draft of allow ? data.live.allowed : data.live.denied) {
-    await sleep(STEP_MS);
-    if (run !== playing) return;
-    await append(sessionId, draft);
+  if (verb === 'stop') {
+    runs.set(missionId, (runs.get(missionId) ?? 0) + 1);
+    replaceApproval(missionId);
+    sessions = sessions.map((s) => (s.id === missionId ? { ...s, status: 'ENDED' } : s));
+    note('mission', `Arrêtée : ${mission.instruction}`);
+    on?.open();
+    return saveMission({ ...mission, status: 'STOPPED', finishedAt: new Date().toISOString(), note: 'Arrêtée avant la fin.' });
   }
-  sessions = sessions.map((s) => (s.id === sessionId ? { ...s, status: 'ENDED' } : s));
-  on?.open(); // recharge la liste
+  note('mission', `${verb === 'keep' ? 'Gardée' : 'Jetée'} : ${mission.instruction}`);
+  if (verb === 'discard') return saveMission({ ...mission, status: 'DISCARDED', decidedBy: VISITOR });
+  void sleep(KEEP_MS).then(() => saveMission({ ...mission, status: 'KEPT', decidedBy: VISITOR, note: 'Chez toi, ce travail serait maintenant dans ton projet. Dans la démo, rien n’est écrit.' }));
+  return saveMission({ ...mission, status: 'KEEPING', decidedBy: VISITOR });
 }
 
 // --- Falsification : modifie un événement comme le ferait quelqu'un qui a accès à la base, sans toucher aux empreintes.
