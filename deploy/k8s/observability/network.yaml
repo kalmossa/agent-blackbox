@@ -1,0 +1,47 @@
+# Personne n'entre, sauf : l'API vers le collecteur, le collecteur vers Tempo, Grafana vers les données, toi vers Grafana.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: deny-all }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: collector }
+spec:
+  podSelector: { matchLabels: { app: collector } }
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: blackbox } }
+          podSelector: { matchLabels: { app: api } }
+      ports: [{ port: 4318 }, { port: 8125, protocol: UDP }]
+    - from: [{ podSelector: { matchLabels: { app: prometheus } } }]
+      ports: [{ port: 8889 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: tempo }
+spec:
+  podSelector: { matchLabels: { app: tempo } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: collector } } }]
+      ports: [{ port: 4317 }]
+    - from: [{ podSelector: { matchLabels: { app: grafana } } }]
+      ports: [{ port: 3200 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: prometheus }
+spec:
+  podSelector: { matchLabels: { app: prometheus } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: grafana } } }]
+      ports: [{ port: 9090 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: grafana }
+spec:
+  podSelector: { matchLabels: { app: grafana } }
+  ingress: [{ ports: [{ port: 3000 }] }]

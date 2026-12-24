@@ -1,0 +1,12 @@
+# Suivi gratuit et sans compte : API → collecteur OpenTelemetry → Prometheus (mesures) et Tempo (traces) → Grafana.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observability
+resources: [namespace.yaml, collector.yaml, prometheus.yaml, tempo.yaml, grafana.yaml, network.yaml]
+configMapGenerator:
+  - { name: collector, files: [config.yaml=config/collector.yaml] }
+  - { name: prometheus, files: [prometheus.yml=config/prometheus.yaml] }
+  - { name: tempo, files: [tempo.yaml=config/tempo.yaml] }
+  - { name: grafana-datasources, files: [config/datasources.yaml] }
+  - { name: grafana-providers, files: [config/providers.yaml] }
+  - { name: grafana-dashboards, files: [config/blackbox.json] }

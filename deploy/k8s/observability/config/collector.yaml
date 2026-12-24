@@ -1,0 +1,23 @@
+receivers:
+  otlp: { protocols: { http: { endpoint: 0.0.0.0:4318 } } }
+  statsd:
+    endpoint: 0.0.0.0:8125
+    aggregation_interval: 10s
+    is_monotonic_counter: true
+    timer_histogram_mapping:
+      - { statsd_type: distribution, observer_type: histogram, histogram: { max_size: 100 } }
+processors:
+  # Additionne les envois. Sans elle, une pause entre deux envois remettrait le compteur à zéro.
+  deltatocumulative: { max_stale: 24h }
+connectors:
+  # Tire des traces le nombre d'appels, les erreurs et les durées.
+  span_metrics:
+    metrics_flush_interval: 15s
+    histogram: { unit: ms, explicit: { buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 5s, 60s] } }
+exporters:
+  otlp_grpc: { endpoint: "tempo:4317", tls: { insecure: true } }
+  prometheus: { endpoint: 0.0.0.0:8889, metric_expiration: 24h }
+service:
+  pipelines:
+    traces: { receivers: [otlp], exporters: [otlp_grpc, span_metrics] }
+    metrics: { receivers: [statsd, span_metrics], processors: [deltatocumulative], exporters: [prometheus] }
