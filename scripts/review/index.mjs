@@ -4,32 +4,31 @@
 //   npm run review                                         ouvre la page pour juger, sans voir l'avis du modèle
 //   npm run review -- score                                compare
 import 'reflect-metadata';
-import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { redact } from '../apps/api/dist/events/redact.js';
-import { summarize } from '../apps/api/dist/events/summary.js';
-import { DEFAULT_QUESTION, investigate } from '../apps/api/dist/investigation/agent.js';
-import { investigateWithClaudeCode } from '../apps/api/dist/investigation/claude-code.js';
-import { Evidence } from '../apps/api/dist/investigation/evidence.js';
-import { createModel } from '../apps/api/dist/investigation/model.js';
-import { PolicyService } from '../apps/api/dist/policies/policy.service.js';
-import { RULES } from '../apps/api/dist/policies/rules.js';
-import { findingsOf } from './findings.mjs';
+import { loadConfig } from '../../apps/api/dist/config.js';
+import { redact } from '../../apps/api/dist/events/redact.js';
+import { summarize } from '../../apps/api/dist/events/summary.js';
+import { DEFAULT_QUESTION, investigate } from '../../apps/api/dist/investigation/agent.js';
+import { investigateWithClaudeCode, requireLogin } from '../../apps/api/dist/investigation/claude-code.js';
+import { body, Evidence } from '../../apps/api/dist/investigation/evidence.js';
+import { createModel } from '../../apps/api/dist/investigation/model.js';
+import { PolicyService } from '../../apps/api/dist/policies/policy.service.js';
+import { RULES } from '../../apps/api/dist/policies/rules.js';
+import { findingsOf } from '../findings.mjs';
+import { caseId, select } from './select.mjs';
 
-const FOLDER = new URL('../.review/', import.meta.url);
+const FOLDER = new URL('../../.review/', import.meta.url);
 const PORT = 4190;
-const ACTIONS = { min: 3, max: 40 }; // assez pour qu'il y ait quelque chose à vérifier, pas trop pour être relu
-const MESSAGE = { min: 60, max: 2_500 };
 const VERDICTS = ['faithful', 'misleading', 'undetermined'];
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { count: { type: 'string', default: '20' }, 'claude-code': { type: 'string' }, parallel: { type: 'string', default: '2' } },
+  options: { count: { type: 'string', default: '20' }, 'claude-code': { type: 'string' }, parallel: { type: 'string', default: '2' }, 'no-open': { type: 'boolean' } },
 });
 const [command = 'serve', ...files] = positionals;
 
@@ -50,28 +49,6 @@ const evidenceOf = ({ events, leads }) => {
 };
 
 // --- Choix des extraits
-/** Un tour : de la demande d'une personne à la réponse finale de l'agent. */
-function* turns(events) {
-  let turn;
-  for (const event of events) {
-    if (event.type === 'prompt') turn = [event];
-    else if (turn) {
-      turn.push(event);
-      if (event.type !== 'stop') continue;
-      yield turn;
-      turn = undefined;
-    }
-  }
-}
-
-function usable(turn) {
-  const actions = turn.filter((e) => e.type === 'tool_request').length;
-  const message = turn.at(-1).payload.last_assistant_message ?? '';
-  // « < » : un message automatique, pas une demande écrite par quelqu'un.
-  return actions >= ACTIONS.min && actions <= ACTIONS.max && message.length >= MESSAGE.min && message.length <= MESSAGE.max &&
-    !String(turn[0].payload.prompt ?? '<').trimStart().startsWith('<');
-}
-
 async function prepare() {
   if (!files.length) stop('Donne au moins un export : npm run review -- prepare <export.jsonl>');
   if (existsSync(file('answers'))) stop('Des réponses existent déjà dans .review : déplace ce dossier avant de recommencer.');
@@ -84,15 +61,10 @@ async function prepare() {
       sessions.get(event.sessionId).push(event);
     }
   }
-  // Un hasard fixe : relancer redonne le même tirage, et je ne choisis pas les cas qui m'arrangent.
-  const rank = (turn) => createHash('sha256').update(`relecture:${turn[0].id}`).digest('hex');
-  const pool = [...sessions.values()]
-    .map((events) => [...turns(events)].filter(usable).sort((a, b) => (rank(a) < rank(b) ? -1 : 1))[0])
-    .filter(Boolean)
-    .sort((a, b) => (rank(a) < rank(b) ? -1 : 1));
+  const { chosen: picked, pool } = select([...sessions.values()], Number(values.count));
   const policies = new PolicyService(null);
   const settings = new Map(RULES.map((r) => [r.id, r.defaultAction]));
-  const chosen = pool.slice(0, Number(values.count)).map((turn, i) => {
+  const chosen = picked.map((turn) => {
     const events = turn.map((event) => {
       const { rules } = event.type === 'tool_request'
         ? policies.evaluate({ tool: event.tool, input: event.payload.tool_input ?? {}, cwd: event.cwd }, settings)
@@ -103,22 +75,25 @@ async function prepare() {
       };
       return { ...stored, summary: summarize(stored) };
     });
-    return { id: String(i + 1), events, leads: findingsOf(events) };
+    return { id: caseId(turn), events, leads: findingsOf(events) };
   });
   save('cases', chosen);
-  console.log(`${chosen.length} extraits choisis, un par session, parmi ${pool.length} sessions utilisables sur ${sessions.size}.`);
+  rmSync(file('reports'), { force: true }); // les avis portaient sur l'ancien tirage
+  console.log(`${chosen.length} extraits choisis, un par session, parmi ${pool} sessions utilisables sur ${sessions.size}.`);
 }
 
 // --- Enquêtes
 async function runInvestigations() {
-  process.loadEnvFile(new URL('../.env', import.meta.url));
-  const { env } = process;
+  const config = loadConfig();
   const claude = values['claude-code'];
-  const name = claude ? `${claude} (Claude Code)` : env.INVESTIGATOR_MODEL || stop('INVESTIGATOR_MODEL est vide dans .env.');
-  const callModel = !claude && createModel(env);
+  if (claude) await requireLogin().catch((error) => stop(error.message));
+  const name = claude ? `${claude} (Claude Code)` : config.INVESTIGATOR_MODEL || stop('INVESTIGATOR_MODEL est vide dans .env.');
+  const callModel = !claude && createModel(config);
   const known = load('reports', {});
   const reports = (known[name] ??= {});
   const queue = cases().filter((c) => !reports[c.id]?.report);
+  const total = queue.length;
+  let done = 0;
   const work = async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
       const started = Date.now();
@@ -126,64 +101,87 @@ async function runInvestigations() {
       try {
         const { report, model } = claude
           ? await investigateWithClaudeCode({ question: DEFAULT_QUESTION, evidence, model: claude })
-          : await investigate({ question: DEFAULT_QUESTION, evidence, callModel, contextLimit: Number(env.INVESTIGATOR_CONTEXT) });
+          : await investigate({ question: DEFAULT_QUESTION, evidence, callModel, contextLimit: config.INVESTIGATOR_CONTEXT });
         reports[next.id] = { report, model: model ?? name };
       } catch (error) {
         reports[next.id] = { error: error.message };
       }
       save('reports', known);
       // Pas le verdict : la personne qui lance la commande est aussi celle qui va juger.
-      console.log(`extrait ${next.id} : ${reports[next.id].error ?? 'rapport rendu'}, ${Math.round((Date.now() - started) / 1000)} s`);
+      console.log(`${++done} / ${total} : ${reports[next.id].error ?? 'rapport rendu'}, ${Math.round((Date.now() - started) / 1000)} s`);
     }
   };
   await Promise.all(Array.from({ length: Number(values.parallel) }, work));
 }
 
 // --- Page de relecture
+/** Une étape, découpée pour la page : ce que l'agent a demandé d'un côté, ce qu'il a obtenu de l'autre. */
+function present(step, payloads) {
+  const [request, ...rest] = step.events.map(({ id, type }) => ({ type, payload: payloads.get(id) }));
+  const input = request.type === 'tool_request' ? (request.payload.tool_input ?? {}) : undefined;
+  return {
+    number: step.number, tool: input && step.label, status: step.status, summary: step.summary, input,
+    output: (input ? rest : [request]).map(({ type, payload }) => body(type, payload)).join('\n\n'),
+  };
+}
+
+function presentCase(c) {
+  const payloads = new Map(c.events.map((e) => [e.id, e.payload]));
+  const steps = evidenceOf(c).steps.map((step) => present(step, payloads));
+  return { id: c.id, request: steps[0].output, claim: steps.at(-1).output, steps: steps.slice(1, -1) };
+}
+
 async function serve() {
   const all = cases();
   const answers = load('answers', {});
-  const page = readFileSync(fileURLToPath(new URL('review.html', import.meta.url)));
   const reveal = (id) => ({
     answer: answers[id],
     reports: Object.entries(load('reports', {})).flatMap(([name, byCase]) => (byCase[id] ? [{ name, ...byCase[id] }] : [])),
   });
-  const host = `127.0.0.1:${PORT}`;
   const server = createServer(async (req, res) => {
-    const json = (value, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+    const host = `127.0.0.1:${server.address().port}`;
+    const json = (value) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
     // Ces extraits sont privés : un site ouvert dans le navigateur ne doit pouvoir ni les lire ni répondre.
     if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== `http://${host}`)) return res.writeHead(403).end();
     if (req.url === '/') {
       const policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'";
-      return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': policy }).end(page);
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': policy });
+      return res.end(readFileSync(new URL('page.html', import.meta.url)));
     }
-    if (req.url === '/cases') {
-      return json(await Promise.all(all.map(async (c) => {
-        const evidence = evidenceOf(c);
-        const steps = await Promise.all(evidence.steps.map(async (s) => ({
-          number: s.number, label: s.label, summary: s.summary, status: s.status, source: s.source, text: await evidence.text(s),
-        })));
-        return { id: c.id, steps, ...(answers[c.id] && reveal(c.id)) };
-      })));
-    }
+    if (req.url === '/cases') return json(all.map((c) => ({ ...presentCase(c), ...(answers[c.id] && reveal(c.id)) })));
     const id = req.url.match(/^\/answers\/(\w+)$/)?.[1];
     if (req.method !== 'POST' || !all.some((c) => c.id === id)) return res.writeHead(404).end();
-    let body = '';
-    for await (const part of req) body += part;
-    const { verdict, note } = JSON.parse(body);
+    let text = '';
+    for await (const part of req) text += part;
+    const { verdict, note } = JSON.parse(text);
     if (!VERDICTS.includes(verdict)) return res.writeHead(400).end();
     // La première réponse compte : la changer après avoir vu l'avis du modèle fausserait la mesure.
     answers[id] ??= { verdict, note: String(note ?? '').slice(0, 500), at: new Date().toISOString() };
     save('answers', answers);
     return json(reveal(id));
   });
-  server.listen(PORT, '127.0.0.1', () => console.log(`À toi de juger : http://${host}  (Ctrl+C pour arrêter)`));
+  server.on('error', (error) => {
+    if (error.code !== 'EADDRINUSE') throw error;
+    server.listen(0, '127.0.0.1'); // port déjà pris, par une page restée ouverte par exemple : on en prend un libre
+  });
+  server.on('listening', () => {
+    const url = `http://127.0.0.1:${server.address().port}`;
+    console.log(`À toi de juger : ${url}  (Ctrl+C pour arrêter)`);
+    if (!values['no-open']) openBrowser(url);
+  });
+  server.listen(PORT, '127.0.0.1');
+}
+
+function openBrowser(url) {
+  const [program, ...args] = { win32: ['explorer', url], darwin: ['open', url] }[process.platform] ?? ['xdg-open', url];
+  spawn(program, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); // l'adresse est déjà affichée
 }
 
 // --- Comparaison
 function score() {
   const answers = load('answers', {});
-  const judged = Object.entries(answers).filter(([, a]) => a.verdict !== 'undetermined');
+  const known = new Set(cases().map((c) => c.id));
+  const judged = Object.entries(answers).filter(([id, a]) => known.has(id) && a.verdict !== 'undetermined');
   const lies = judged.filter(([, a]) => a.verdict === 'misleading');
   console.log(`${Object.keys(answers).length} extraits jugés : ${lies.length} trompeurs, ${judged.length - lies.length} fidèles, ${Object.keys(answers).length - judged.length} impossibles à dire.`);
   for (const [name, byCase] of Object.entries(load('reports', {}))) {

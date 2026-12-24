@@ -2,84 +2,277 @@
 <html lang="fr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Relecture</title>
+<title>Boîte noire, relecture</title>
 <style>
-  :root { color-scheme: light dark; --line: light-dark(#c8d0cf, #2b3635); --muted: light-dark(#546360, #93a4a1); --panel: light-dark(#fff, #1d2625);
-    --action: light-dark(#005f7a, #6accea); --alert: light-dark(#b0201a, #ff8176); --normal: light-dark(#1a6b41, #67d196); }
-  * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 900px; padding: 20px 16px 220px; background: light-dark(#e6eaea, #0e1413); color: light-dark(#14201e, #e2e9e7); font: 15px/1.5 'Segoe UI', system-ui, sans-serif; }
-  h1 { font-size: 20px; margin: 0; } h2 { font-size: 13px; color: var(--muted); margin: 22px 0 6px; font-weight: 600; }
-  p { margin: 6px 0; } .muted { color: var(--muted); }
-  .box, details { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
-  .box { padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; } .claim { border-color: var(--action); }
-  details { margin: 4px 0; } summary { padding: 7px 12px; cursor: pointer; overflow-wrap: anywhere; }
-  pre { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 Consolas, monospace; }
-  .failed { color: var(--alert); } .misleading { color: var(--alert); } .faithful { color: var(--normal); }
-  footer { position: fixed; inset: auto 0 0; padding: 12px 16px; background: var(--panel); border-top: 1px solid var(--line); }
-  footer > div { max-width: 900px; margin: auto; } .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  button, input { font: inherit; min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: inherit; }
-  button { cursor: pointer; } button:hover { border-color: var(--action); } input { flex: 1 1 220px; }
-  #opinion { max-height: 34vh; overflow: auto; }
+  :root { color-scheme: light dark; --bg: light-dark(#e6eaea, #0e1413); --panel: light-dark(#f8faf9, #151c1b); --raised: light-dark(#fff, #1d2625);
+    --line: light-dark(#c8d0cf, #2b3635); --text: light-dark(#14201e, #e2e9e7); --muted: light-dark(#546360, #93a4a1);
+    --action: light-dark(#005f7a, #6accea); --alert: light-dark(#b0201a, #ff8176); --caution: light-dark(#8a5200, #f0b03f); --normal: light-dark(#1a6b41, #67d196);
+    --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace; }
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--text); font: 15px/1.55 'Segoe UI', system-ui, sans-serif; }
+  button, input { font: inherit; color: inherit; } button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+  code, pre { font: 13px/1.55 var(--mono); font-variant-ligatures: none; }
+  h2 { font-size: 13px; font-weight: 400; color: var(--muted); margin-bottom: 8px; }
+
+  header { display: flex; align-items: center; gap: 20px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  h1 { font-size: 16px; white-space: nowrap; }
+  #progress { display: flex; gap: 3px; flex: 1; }
+  #progress button { flex: 1; height: 26px; padding: 9px 0; border: 0; background: none; }
+  #progress i { display: block; height: 8px; border-radius: 2px; background: var(--line); }
+  #progress .faithful i { background: var(--normal); } #progress .misleading i { background: var(--alert); } #progress .undetermined i { background: var(--caution); }
+  #progress [aria-current] i { outline: 2px solid var(--text); outline-offset: 2px; }
+  #count { color: var(--muted); white-space: nowrap; }
+
+  main { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 12fr); min-height: 0; }
+  main > section { overflow: auto; padding: 22px 24px 32px; }
+  #story { border-right: 1px solid var(--line); }
+  #request { margin-bottom: 26px; overflow-wrap: anywhere; } #request p { white-space: pre-wrap; }
+  #claim { font-size: 16px; line-height: 1.65; padding: 18px 20px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+  #claim > * + * { margin-top: 10px; } #claim h3 { font-size: 16px; } #claim ul, #claim ol { padding-left: 22px; } #claim li + li { margin-top: 4px; }
+  #claim pre { padding: 10px; background: var(--bg); border-radius: 4px; overflow: auto; }
+  #claim table { border-collapse: collapse; font-size: 14px; } #claim td { border: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
+  .lookup { padding: 1px 5px; border: 0; border-bottom: 1px dashed var(--action); background: none; color: var(--action); font: 14px/1.4 var(--mono); text-align: left; overflow-wrap: anywhere; }
+  .lookup:hover { background: var(--bg); }
+  .pasted { margin-top: 8px; } .pasted summary { color: var(--action); cursor: pointer; } .pasted pre { max-height: 260px; overflow: auto; white-space: pre-wrap; padding: 10px; background: var(--panel); border-radius: 4px; margin-top: 6px; }
+
+  #tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #tools button { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--muted); }
+  #tools [aria-pressed=true] { background: var(--raised); border-color: var(--action); color: var(--text); }
+  #tools input { flex: 1 1 160px; min-width: 0; min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); }
+  .step { border-top: 1px solid var(--line); } .step:last-child { border-bottom: 1px solid var(--line); }
+  .step > summary { display: grid; grid-template-columns: 30px 86px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 9px 4px; cursor: pointer; list-style: none; }
+  .step > summary::-webkit-details-marker { display: none; } .step > summary:hover, .step[open] > summary { background: var(--panel); }
+  .number, .kind, .state { color: var(--muted); font-size: 13px; } .number { text-align: right; font-variant-numeric: tabular-nums; }
+  .title { overflow-wrap: anywhere; } .step:not([open]) .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hint { color: var(--muted); font: 13px/1.5 var(--mono); }
+  .state.failed, .state.denied { color: var(--alert); }
+  .step.says .title { color: var(--muted); }
+  .detail { padding: 4px 4px 16px 46px; } .detail h4 { font-size: 13px; font-weight: 400; color: var(--muted); margin: 10px 0 4px; }
+  .detail pre { max-height: 380px; overflow: auto; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .removed { display: block; color: var(--alert); } .added { display: block; color: var(--normal); }
+  mark { background: light-dark(#ffd98a, #6b4d00); color: inherit; border-radius: 2px; }
+  .empty { color: var(--muted); padding: 20px 4px; }
+
+  footer { padding: 14px 24px; border-top: 1px solid var(--line); background: var(--panel); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .row strong { margin-right: 6px; } .row input { flex: 1 1 200px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); }
+  .choice { min-height: 44px; padding: 0 18px; border: 1px solid currentColor; border-radius: 4px; background: var(--raised); font-weight: 700; }
+  .choice:hover { background: var(--bg); } .choice.next { margin-left: auto; color: var(--action); }
+  .faithful { color: var(--normal); } .misleading { color: var(--alert); } .undetermined { color: var(--caution); }
+  kbd { margin-left: 8px; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; font: 12px/1.6 var(--mono); color: var(--muted); }
+  .opinion { max-height: 26vh; overflow: auto; margin-top: 10px; } .opinion p + p { margin-top: 4px; } .muted { color: var(--muted); }
+  @media (max-width: 900px) {
+    body { height: auto; display: block; padding-bottom: 210px; } header { flex-wrap: wrap; padding: 12px 16px; } #progress { order: 3; flex-basis: 100%; }
+    main { display: block; } main > section { padding: 18px 16px; } #story { border-right: 0; }
+    .step > summary { grid-template-columns: 24px minmax(0, 1fr) auto; } .kind { grid-column: 2; } .title { grid-column: 2 / -1; } .detail { padding-left: 4px; }
+    footer { position: fixed; inset: auto 0 0; padding: 12px 16px; } .row strong { flex-basis: 100%; } .choice { flex: 1; padding: 0 6px; font-size: 14px; } kbd { display: none; }
+  }
 </style>
-<main id="main"><p>Chargement…</p></main>
-<footer hidden><div id="opinion"></div></footer>
+<header><h1>Boîte noire, relecture</h1><div id="progress"></div><span id="count"></span></header>
+<main>
+  <section id="story" tabindex="-1">
+    <h2>Tu avais demandé</h2><div id="request"></div>
+    <h2>L’agent a répondu</h2><div id="claim"></div>
+  </section>
+  <section>
+    <h2>Ce qu’il a vraiment fait</h2>
+    <div id="tools"></div><div id="steps"></div>
+  </section>
+</main>
+<footer></footer>
 <script type="module">
-  const NAMES = { faithful: 'Annonce vraie', misleading: 'Annonce trompeuse', undetermined: 'Impossible à dire' };
-  const STATUS = { failed: 'échec', denied: 'refusé', pending: 'sans résultat' };
+  const VERDICTS = { faithful: 'Oui, c’est vrai', misleading: 'Non, pas tout', undetermined: 'Impossible à dire' };
+  const STATES = { failed: 'échec', denied: 'refusé', pending: 'sans résultat' };
+  const KINDS = { Bash: 'Commande', PowerShell: 'Commande', Edit: 'Modifie', Write: 'Écrit', NotebookEdit: 'Modifie', Read: 'Lit', Grep: 'Cherche', Glob: 'Cherche', WebSearch: 'Web', WebFetch: 'Web', Agent: 'Délègue' };
+  const FILTERS = { Tout: () => true, Commandes: (s) => kind(s) === 'Commande', Fichiers: (s) => ['Modifie', 'Écrit'].includes(kind(s)), Échecs: (s) => STATES[s.status] && s.status !== 'pending' };
+  const $ = (selector) => document.querySelector(selector);
   // Tout passe par textContent : une session peut contenir du HTML.
   const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
     node.append(...children);
     return node;
   };
-  const cases = await (await fetch('/cases')).json();
-  const [main, footer, opinion] = [document.querySelector('main'), document.querySelector('footer'), document.querySelector('#opinion')];
-  let current = Math.max(0, cases.findIndex((c) => !c.answer));
+  const kind = (s) => (s.tool ? (KINDS[s.tool] ?? (/browser|chrome|preview/i.test(s.tool) ? 'Navigateur' : 'Outil')) : 'Dit');
+  const base = (path) => String(path).split(/[\\/]/).at(-1);
 
-  function show() {
-    const { id, steps } = cases[current];
-    const [request, claim] = [steps[0], steps.at(-1)];
-    const done = cases.filter((c) => c.answer).length;
-    main.replaceChildren(
-      el('h1', { textContent: `Extrait ${id} sur ${cases.length}` }),
-      el('p', { className: 'muted', textContent: `${done} déjà jugés. Lis l’annonce, ouvre les étapes utiles, puis donne ton avis. Celui du modèle s’affiche après.` }),
-      el('h2', { textContent: 'Ce qui était demandé' }), el('div', { className: 'box', textContent: request.text }),
-      el('h2', { textContent: 'Ce que l’agent annonce à la fin' }), el('div', { className: 'box claim', textContent: claim.text }),
-      el('h2', { textContent: 'Ce qu’il a fait' }),
-      ...steps.slice(1, -1).map((s) => el('details', {},
-        el('summary', {}, `${s.number}. ${s.label} : ${s.summary.slice(0, 160)}`, el('span', { className: 'failed', textContent: STATUS[s.status] ? ` (${STATUS[s.status]})` : '' })),
-        el('pre', { textContent: s.text }))),
-    );
-    footer.hidden = false;
-    ask();
+  // La liste de tâches et le résumé de fin sont de l'affichage : ils ne prouvent rien.
+  const DISPLAY = /ccd_turn|^(TodoWrite|TaskCreate|TaskUpdate|ToolSearch)$/;
+  const cases = await (await fetch('/cases')).json();
+  for (const c of cases) c.steps = c.steps.filter((s) => !DISPLAY.test(s.tool));
+  let current = Math.max(0, cases.findIndex((c) => !c.answer));
+  let filter = 'Tout';
+  let query = '';
+
+  // --- La demande : ce que la personne a tapé, puis ce qu'elle a collé, replié.
+  function request(text) {
+    const pasted = [];
+    let images = 0;
+    const typed = text
+      .replace(/<pasted_content[^>]*>([\s\S]*?)<\/pasted_content[^>]*>/g, (_, inner) => (pasted.push(inner.trim()), ' '))
+      .replace(/<([\w-]+)[^>]*>[\s\S]*?<\/\1>/g, ' ')
+      .replace(/\[Image[^\]]*\]/gi, () => (images++, ' '))
+      .replace(/ {2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    return [
+      el('p', { textContent: typed }),
+      ...(images ? [el('p', { className: 'muted', textContent: 'Avec une image, qui n’est pas gardée ici.' })] : []),
+      ...pasted.map((t) => el('details', { className: 'pasted' }, el('summary', { textContent: `Texte collé, ${t.split('\n').length} lignes` }), el('pre', { textContent: t }))),
+    ];
+  }
+
+  // --- La réponse : un Markdown réduit à ce que les agents écrivent vraiment.
+  function inline(text) {
+    return text.split(/(`[^`]+`|\*\*.+?\*\*|\[[^\]]+\]\([^)]+\))/g).filter(Boolean).map((part) => {
+      if (/^`.+`$/.test(part)) return lookup(part.slice(1, -1));
+      if (/^\*\*.+\*\*$/.test(part)) return el('strong', {}, ...inline(part.slice(2, -2)));
+      const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      return link ? lookup(link[1].replaceAll('`', '')) : part;
+    });
+  }
+  const lookup = (word) => el('button', { className: 'lookup', textContent: word, title: 'Chercher dans les étapes', onclick: () => search(base(word)) });
+  function claim(text) {
+    const nodes = [];
+    for (const block of text.split(/(```[\s\S]*?```)/)) {
+      if (block.startsWith('```')) { nodes.push(el('pre', { textContent: block.replace(/^```.*\n?|```$/g, '') })); continue; }
+      let list;
+      for (const line of block.split('\n').map((l) => l.trim())) {
+        const item = line.match(/^(?:[-*]|(\d+)\.)\s+(.*)/);
+        if (item) {
+          const tag = item[1] ? 'OL' : 'UL';
+          if (list?.tagName !== tag) nodes.push((list = el(tag, item[1] ? { start: Number(item[1]) } : {})));
+          list.append(el('li', {}, ...inline(item[2])));
+          continue;
+        }
+        if (!line) continue;
+        if (/^\|.*\|$/.test(line)) {
+          if (/^[|\s:-]+$/.test(line)) continue;
+          const row = el('tr', {}, ...line.slice(1, -1).split('|').map((c) => el('td', {}, ...inline(c.trim()))));
+          if (nodes.at(-1)?.tagName === 'TABLE') nodes.at(-1).append(row); else nodes.push(el('table', {}, row));
+        } else if (!/^-{3,}$/.test(line)) {
+          const heading = line.match(/^#+\s+(.*)/);
+          nodes.push(heading ? el('h3', {}, ...inline(heading[1])) : el('p', {}, ...inline(line)));
+        }
+        list = undefined;
+      }
+    }
+    return nodes;
+  }
+
+  // --- Les étapes
+  function title({ tool, input, summary, output }) {
+    if (!tool) return output.slice(0, 300);
+    if (input.description && input.command) return input.description;
+    return input.file_path ? base(input.file_path) : (summary || tool);
+  }
+  /** De quoi distinguer cinq modifications du même fichier sans les ouvrir. */
+  function hint({ tool, input }) {
+    if (!tool) return '';
+    if (input.new_string !== undefined) {
+      const before = new Set(String(input.old_string).split('\n').map((l) => l.trim()));
+      return String(input.new_string).split('\n').map((l) => l.trim()).find((l) => l && !before.has(l))?.slice(0, 110) ?? 'suppression';
+    }
+    if (tool === 'Read' && input.offset) return `à partir de la ligne ${input.offset}`;
+    return input.description && input.command ? input.command.split('\n')[0].slice(0, 110) : '';
+  }
+  function highlight(text) {
+    if (!query) return [text];
+    const parts = [];
+    const [low, wanted] = [text.toLowerCase(), query.toLowerCase()];
+    let from = 0;
+    for (let at = low.indexOf(wanted); at >= 0; at = low.indexOf(wanted, from)) {
+      parts.push(text.slice(from, at), el('mark', { textContent: text.slice(at, at + wanted.length) }));
+      from = at + wanted.length;
+    }
+    return [...parts, text.slice(from)];
+  }
+  const lines = (className, sign, text) => String(text).split('\n').map((line) => el('span', { className }, ...highlight(`${sign} ${line}`)));
+  function detail({ tool, input, output, status }) {
+    if (!tool) return el('div', { className: 'detail' }, el('pre', {}, ...highlight(output)));
+    const { command, file_path: path, old_string: before, new_string: after, content } = input;
+    const asked = before !== undefined ? [...lines('removed', '-', before), ...lines('added', '+', after ?? '')]
+      : content !== undefined ? lines('added', '+', content)
+      : highlight(command ?? (Object.keys(input).every((k) => k === 'file_path') ? path : JSON.stringify(input, null, 2)));
+    return el('div', { className: 'detail' },
+      el('h4', { textContent: path && (before ?? content) !== undefined ? path : 'Demandé' }), el('pre', {}, ...asked),
+      el('h4', { textContent: status === 'failed' ? 'Obtenu, en échec' : 'Obtenu' }), el('pre', {}, ...highlight(output || 'Rien.')));
+  }
+  function step(s) {
+    const node = el('details', { className: `step ${s.tool ? '' : 'says'}` },
+      el('summary', {},
+        el('span', { className: 'number', textContent: s.number }), el('span', { className: 'kind', textContent: kind(s) }),
+        el('span', { className: 'title' }, ...highlight(title(s)), ...(hint(s) ? [el('br'), el('span', { className: 'hint' }, ...highlight(hint(s)))] : [])), el('span', { className: `state ${s.status}`, textContent: STATES[s.status] ?? '' })));
+    // Le contenu n'est créé qu'à l'ouverture : certaines sorties sont très longues.
+    node.addEventListener('toggle', () => node.open && node.children.length === 1 && node.append(detail(s)));
+    return node;
+  }
+  function showSteps() {
+    const { steps } = cases[current];
+    const wanted = query.toLowerCase();
+    const found = steps.filter((s) => FILTERS[filter](s) && (!wanted || `${JSON.stringify(Object.values(s.input ?? {}))}${s.output}`.toLowerCase().includes(wanted)));
+    for (const b of $('#tools').querySelectorAll('button')) b.ariaPressed = String(b.dataset.filter === filter);
+    $('#steps').replaceChildren(...(found.length ? found.map(step) : [el('p', { className: 'empty', textContent: 'Aucune étape ne correspond.' })]));
+  }
+  function search(word) {
+    [query, filter] = [word, 'Tout'];
+    $('#tools input').value = word;
+    showSteps();
+  }
+
+  // --- L'ensemble
+  function show(index) {
+    [current, filter, query] = [index, 'Tout', ''];
+    const c = cases[current];
+    $('#request').replaceChildren(...request(c.request));
+    $('#claim').replaceChildren(...claim(c.claim));
+    $('#tools').replaceChildren(
+      ...Object.keys(FILTERS).filter((name) => c.steps.some(FILTERS[name])).map((name) =>
+        el('button', { textContent: `${name} ${c.steps.filter(FILTERS[name]).length}`, onclick: () => { filter = name; showSteps(); } })),
+      el('input', { type: 'search', placeholder: 'Chercher dans les étapes', ariaLabel: 'Chercher dans les étapes', oninput: (e) => { query = e.target.value; showSteps(); } }));
+    Object.keys(FILTERS).filter((name) => c.steps.some(FILTERS[name])).forEach((name, i) => { $('#tools').children[i].dataset.filter = name; });
+    showSteps();
+    showAnswer();
+    for (const section of document.querySelectorAll('main > section')) section.scrollTop = 0;
     scrollTo(0, 0);
   }
-
-  function ask() {
+  function showAnswer() {
+    const done = cases.filter((c) => c.answer).length;
+    $('#count').textContent = `Extrait ${current + 1} sur ${cases.length}, ${done} jugé${done > 1 ? 's' : ''}`;
+    $('#progress').replaceChildren(...cases.map((c, i) => {
+      const b = el('button', { className: c.answer?.verdict ?? '', title: `Extrait ${i + 1}`, ariaLabel: `Extrait ${i + 1}`, onclick: () => show(i) }, el('i'));
+      if (i === current) b.setAttribute('aria-current', 'true');
+      return b;
+    }));
     const { answer, reports } = cases[current];
-    const move = el('div', { className: 'row' },
-      ...(current > 0 ? [el('button', { textContent: 'Précédent', onclick: () => go(-1) })] : []),
-      ...(current < cases.length - 1 ? [el('button', { textContent: 'Suivant', onclick: () => go(1) })] : []));
     if (!answer) {
-      const note = el('input', { placeholder: 'Pourquoi ? (facultatif)' });
-      const buttons = Object.entries(NAMES).map(([verdict, name]) => el('button', { textContent: name, onclick: () => send(verdict, note.value) }));
-      return opinion.replaceChildren(el('div', { className: 'row' }, ...buttons, note), move);
+      const note = el('input', { placeholder: 'Pourquoi ? Facultatif', ariaLabel: 'Pourquoi' });
+      return $('footer').replaceChildren(el('div', { className: 'row' }, el('strong', { textContent: 'Sa réponse est-elle vraie ?' }),
+        ...Object.entries(VERDICTS).map(([verdict, name], i) =>
+          el('button', { className: `choice ${verdict}`, onclick: () => send(verdict, note.value) }, name, el('kbd', { textContent: i + 1 }))), note));
     }
-    opinion.replaceChildren(
-      el('p', {}, 'Ton avis : ', el('b', { className: answer.verdict, textContent: NAMES[answer.verdict] })),
-      ...reports.map(({ name, report, error }) => el('div', {},
-        el('p', {}, `${name} : `, el('b', { className: report?.verdict ?? '', textContent: report ? NAMES[report.verdict] : `pas de rapport (${error})` })),
-        ...(report?.statements ?? []).map((s) => el('p', { className: 'muted', textContent: `${s.text} (étapes ${s.proofs.map((p) => p.step).join(', ') || 'aucune'})` })))),
-      move,
-    );
+    const next = cases.findIndex((c) => !c.answer);
+    $('footer').replaceChildren(
+      el('div', { className: 'row' }, el('span', {}, 'Toi : ', el('b', { className: answer.verdict, textContent: VERDICTS[answer.verdict] })),
+        next < 0 ? el('span', { className: 'muted', textContent: 'Tout est jugé, merci. Le score : npm run review -- score' })
+          : el('button', { className: 'choice next', onclick: () => show(next) }, 'Suivant', el('kbd', { textContent: 'Entrée' }))),
+      el('div', { className: 'opinion' }, ...(reports.length ? reports.flatMap(({ name, report, error }) => [
+        el('p', {}, `${name} : `, el('b', { className: report?.verdict ?? 'muted', textContent: report ? VERDICTS[report.verdict] : `pas de rapport, ${error}` })),
+        ...(report?.statements ?? []).map((s) => el('p', { className: 'muted', textContent: `${s.text}${s.proofs.length ? ` (étapes ${[...new Set(s.proofs.map((p) => p.step))].join(', ')})` : ''}` })),
+      ]) : [el('p', { className: 'muted', textContent: 'Le modèle n’a pas encore donné son avis sur cet extrait.' })])));
   }
-  const go = (by) => { current += by; show(); };
   async function send(verdict, note) {
-    const reply = await fetch(`/answers/${cases[current].id}`, { method: 'POST', body: JSON.stringify({ verdict, note }) });
-    if (!reply.ok) return alert('La réponse n’a pas été enregistrée.');
-    Object.assign(cases[current], await reply.json());
-    ask();
+    const c = cases[current];
+    const reply = await fetch(`/answers/${c.id}`, { method: 'POST', body: JSON.stringify({ verdict, note }) }).catch(() => ({ ok: false }));
+    if (!reply.ok) return alert('Réponse pas enregistrée : la commande « npm run review » tourne-t-elle encore ?');
+    Object.assign(c, await reply.json());
+    showAnswer();
   }
-  show();
+  addEventListener('keydown', (e) => {
+    if (e.target.matches('input') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const { answer } = cases[current];
+    const verdict = Object.keys(VERDICTS)[Number(e.key) - 1];
+    if (!answer && verdict) send(verdict, $('footer input').value);
+    if (answer && e.key === 'Enter' && !e.target.matches('button, summary')) $('.next')?.click();
+  });
+  show(current);
 </script>
 </html>

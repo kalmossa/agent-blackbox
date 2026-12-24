@@ -83,7 +83,8 @@ function toText(value: unknown): string {
     .join('\n');
 }
 
-const body = (type: string, p: Payload) => {
+/** Le texte d'un évènement, tel que l'enquêteur le lit. */
+export const body = (type: string, p: Payload) => {
   switch (type) {
     case 'tool_request':
       return toText(p.tool_input);
