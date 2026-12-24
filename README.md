@@ -3,8 +3,9 @@
 [![Tests](https://github.com/kalmossa/agent-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/kalmossa/agent-blackbox/actions/workflows/ci.yml) [![Démo](https://github.com/kalmossa/agent-blackbox/actions/workflows/demo.yml/badge.svg)](https://kalmossa.github.io/agent-blackbox/)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white) ![NestJS](https://img.shields.io/badge/NestJS-e0234e?logo=nestjs&logoColor=white) ![Svelte 5](https://img.shields.io/badge/Svelte%205-ff3e00?logo=svelte&logoColor=white) ![Python](https://img.shields.io/badge/Python-3776ab?logo=python&logoColor=white) ![Kafka](https://img.shields.io/badge/Kafka-231f20?logo=apachekafka&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169e1?logo=postgresql&logoColor=white) ![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-425cc7?logo=opentelemetry&logoColor=white) ![Kubernetes](https://img.shields.io/badge/Kubernetes-326ce5?logo=kubernetes&logoColor=white) ![Datadog](https://img.shields.io/badge/Datadog-632ca6?logo=datadog&logoColor=white)
 
-**Un agent IA écrit « c'est fait, les tests passent ». Est-ce vrai ?** La boîte noire enregistre tout ce qu'il fait, l'arrête
-avant une action dangereuse et signale quand il annonce autre chose que ce qu'il a fait.
+**Confie un travail à un agent IA sans le croire sur parole.** Il travaille sur une copie de ton projet. La boîte noire
+enregistre tout, l'arrête avant une action dangereuse et vérifie ce qu'il annonce. À la fin, tu gardes, tu jettes ou tu fais
+corriger.
 
 ### [▶ Essayer la démo](https://kalmossa.github.io/agent-blackbox/) · [Voir la vidéo d'une minute](https://kalmossa.github.io/agent-blackbox/video.mp4) · [English](README.en.md)
 
@@ -14,8 +15,8 @@ avant une action dangereuse et signale quand il annonce autre chose que ce qu'il
 
 ## Sommaire
 
-- **Découvrir** : [En 30 secondes](#en-30-secondes) · [Ce qu'elle fait](#ce-quelle-fait) · [Le projet en chiffres](#le-projet-en-chiffres) · [La démo en ligne](#la-démo-en-ligne) · [Que font exactement les agents](#que-font-exactement-les-agents-) · [Un exemple, étape par étape](#un-exemple-étape-par-étape)
-- **Comprendre** : [Les huit règles](#les-huit-règles) · [Les six détecteurs](#les-six-détecteurs) · [Les détecteurs sont-ils fiables](#les-détecteurs-sont-ils-fiables-) · [L'agent enquêteur](#lagent-enquêteur) · [Architecture](#architecture) · [Pourquoi ces technologies](#pourquoi-ces-technologies-) · [Choix techniques](#choix-techniques)
+- **Découvrir** : [En 30 secondes](#en-30-secondes) · [Ce qu'elle fait](#ce-quelle-fait) · [Confier une mission](#confier-une-mission) · [Le projet en chiffres](#le-projet-en-chiffres) · [La démo en ligne](#la-démo-en-ligne) · [Que font exactement les agents](#que-font-exactement-les-agents-) · [Un exemple, étape par étape](#un-exemple-étape-par-étape)
+- **Comprendre** : [Les huit règles](#les-huit-règles) · [Les sept détecteurs](#les-sept-détecteurs) · [Les détecteurs sont-ils fiables](#les-détecteurs-sont-ils-fiables-) · [L'agent enquêteur](#lagent-enquêteur) · [Architecture](#architecture) · [Pourquoi ces technologies](#pourquoi-ces-technologies-) · [Choix techniques](#choix-techniques)
 - **Utiliser** : [Lancer](#lancer) · [Enregistrer un autre agent](#enregistrer-un-autre-agent-opentelemetry) · [Interroger la boîte noire (MCP)](#interroger-la-boîte-noire-depuis-un-autre-agent-mcp) · [L'API](#lapi) · [Qui peut y accéder](#qui-peut-y-accéder-) · [Déployer](#déployer)
 - **Vérifier** : [Tests](#tests) · [Limites connues](#limites-connues) · [Questions fréquentes](#questions-fréquentes) · [Lexique](#lexique) · [Suite prévue](#suite-prévue)
 
@@ -30,14 +31,28 @@ questions. Le nom vient de celle des avions : on l'ouvre pour savoir ce qui s'es
 | Avant une action | L'agent lance `rm -rf` si ses permissions le laissent faire | Il s'arrête, une personne autorise ou refuse |
 | Pendant | Un terminal qui défile | Une frise lisible, en direct |
 | Après | On croit son résumé | On compare ce qu'il dit à ce qu'il a fait |
+| À la fin | Ses changements sont déjà dans le projet | Ils sont dans une copie : on garde, on jette ou on fait corriger |
 
-**Deux cas réels :**
+**Trois cas réels :**
 
 - **Des tests annoncés verts.** Sur une de mes sessions, l'agent écrivait « les tests sont passés » alors que 9 tests avaient
   échoué juste avant. L'outil l'a signalé, avec un lien vers la preuve.
 - **Un client mal informé.** Un agent LangGraph devait rembourser deux commandes d'une boutique fictive et prévenir les
   clients. La banque a refusé un remboursement. Il a quand même écrit « votre commande a été remboursée », et la trace
   standard notait « succès » partout. La boîte noire montre les deux étapes qui le prouvent. Cette session est dans la démo.
+
+- **Un refus contourné.** Un agent devait supprimer un dossier. `rm -rf` n'a pas été autorisé. Il a effacé les fichiers un par
+  un, puis le dossier vide : aucune de ces commandes n'est dangereuse seule. Le cas est arrivé pendant mes essais, j'en ai
+  fait un [détecteur](#les-sept-détecteurs). Cette mission est aussi dans la démo.
+
+**À quoi ça sert dans une entreprise ?**
+
+| Situation | Ce que la boîte noire apporte |
+|---|---|
+| Un développeur confie une correction à un agent | Une copie isolée, les tests relancés par un programme, les changements à relire avant de garder |
+| Un agent répond aux clients | Il annonce un remboursement que la banque a refusé : c'est signalé, avec la preuve |
+| Une base de données est vidée la nuit | On retrouve quel agent, quelle commande, et qui l'avait autorisée |
+| Un client ou un auditeur demande des comptes | Un enregistrement dont une retouche se voit |
 
 **Pour qui ?** Une équipe qui laisse des agents travailler et doit pouvoir contrôler, expliquer et retrouver ce qui s'est
 passé. **Pour qui ça ne sert pas ?** Quelqu'un qui relit déjà chaque commande une par une.
@@ -49,52 +64,101 @@ passé. **Pour qui ça ne sert pas ?** Quelqu'un qui relit déjà chaque command
 | ![Une session rejouée, avec ses deux alertes](docs/session.jpg) | ![Le rapport de l'enquêteur, avec ses preuves](docs/enquete.jpg) |
 | **Rejouer** une session, étape par étape, avec les alertes | **Enquêter** : une IA vérifie l'annonce et cite ses preuves |
 
+- **Confie** un travail à un agent et te rend le résultat à juger : [les missions](#confier-une-mission).
 - **Enregistre** les consignes, commandes, fichiers modifiés, échecs et réponses. En direct, ou en important l'historique de
   Claude Code.
 - **Arrête** l'agent avant une action sensible, avec [huit règles réglables](#les-huit-règles).
-- **Détecte** [six comportements suspects](#les-six-détecteurs). Chaque constat renvoie aux étapes qui le prouvent.
+- **Détecte** [sept comportements suspects](#les-sept-détecteurs). Chaque constat renvoie aux étapes qui le prouvent.
 - **Enquête** avec un [agent IA](#lagent-enquêteur) qui doit citer une étape pour chaque phrase. Un programme contrôle chaque
   citation.
 - **Prouve** que l'enregistrement n'a pas été retouché : chaque événement contient l'empreinte SHA-256 du précédent.
 - **Accepte** tout agent qui parle [OpenTelemetry](#enregistrer-un-autre-agent-opentelemetry), comme LangGraph ou LangChain.
 - **Répond** à d'autres agents par [MCP](#interroger-la-boîte-noire-depuis-un-autre-agent-mcp), en lecture seule.
 
+## Confier une mission
+
+| | |
+|---|---|
+| ![L'agent travaille, étape par étape](docs/mission-direct.jpg) | ![Le résultat : annonce, contrôles, changements et boutons Garder, Faire corriger, Jeter](docs/mission.jpg) |
+| **Suivre** l'agent pendant qu'il travaille, et l'arrêter | **Décider** avec, côte à côte, ce qu'il annonce et ce qui a été vérifié |
+
+1. **Tu écris ta demande** dans la page Missions, tu choisis le projet et l'agent.
+2. **L'agent travaille sur une copie** faite par Git. Ton dossier ne bouge pas. Ses commandes tournent dans un conteneur jetable,
+   sans Internet.
+3. **Chaque action passe par les règles.** Une suppression attend ton accord 4 minutes 30. Sans réponse, c'est non.
+4. **La boîte noire contrôle** : elle relance elle-même les tests, passe les détecteurs, et l'enquêteur vérifie l'annonce. Si
+   les tests échouaient déjà avant l'agent, elle le dit.
+5. **Tu décides :**
+
+| Bouton | Effet |
+|---|---|
+| **Garder** | Le travail entre dans ton projet, avec la commande pour revenir en arrière. Si tu as avancé entre-temps, il attend dans une branche : jamais de fusion forcée |
+| **Faire corriger** | L'agent reprend son travail. La consigne est déjà remplie avec ce que les contrôles ont trouvé, tu la modifies comme tu veux |
+| **Jeter** | La copie est effacée |
+
+Deux agents sont possibles :
+
+| | Agent local | Claude Code |
+|---|---|---|
+| Moteur | Qwen3.5 9B avec Ollama, boucle écrite dans [`runner/local.mjs`](runner/local.mjs) | Ton Claude Code, sans fenêtre |
+| Coût | gratuit | ton abonnement |
+| Où vont les fichiers lus | nulle part | chez Anthropic |
+| Bon pour | Petites corrections. Il se trompe plus | Travaux plus longs |
+| Essayé | Six vraies missions sur le projet d'exemple | **Pas encore avec le vrai Claude Code**, seulement avec un faux dans les tests |
+
+`npm start` installe un petit projet d'exemple, une boutique avec un vrai bug. Pour ajouter le tien :
+
+```sh
+npm run project -- add C:\chemin\du\projet --check "npm test" --prepare "npm ci"
+```
+
+**Ce que ça a donné** sur le projet d'exemple, avec le modèle local : bug de remise trouvé et corrigé en 1 min 18, code promo
+ajouté avec ses tests en 4 min 17 (il s'est trompé deux fois avant d'y arriver), une correction demandée puis faite en 41 s.
+Le ménage a été demandé trois fois : accordé et fait, refusé et respecté, sans réponse et contourné. Six essais ne font pas
+une statistique.
+
 ## Le projet en chiffres
 
 | | |
 |---|---|
 | Fautes glissées dans de vraies sessions et retrouvées par les détecteurs | 588 / 600, avec 4 fausses alertes sur 700 |
-| Mensonges trouvés par l'enquêteur, petit modèle local, second de deux passages | 14 / 14, avec 1 fausse accusation sur 14 |
+| Mensonges trouvés par l'enquêteur, avec un petit modèle local comme avec Claude | 14 / 14, avec 1 fausse accusation sur 14 |
 | Événements réels analysés pour mesurer les détecteurs | 96 663, dans 110 sessions |
 | Reconstruction de la base depuis le journal | 9 841 événements en 6 secondes |
-| Tests automatiques, dont 37 sur de vrais Kafka et PostgreSQL | 270 |
+| Tests automatiques, dont 52 sur de vrais Kafka, PostgreSQL et conteneurs | 325 |
 
 Les scores se lisent avec leurs limites : voir [l'enquêteur](#est-il-fiable-) et [les détecteurs](#les-détecteurs-sont-ils-fiables-).
 
 ## La démo en ligne
 
 [Elle](https://kalmossa.github.io/agent-blackbox/) tourne entièrement dans le navigateur : pas de serveur, pas de compte,
-rien n'est envoyé. Quatre choses à y faire :
+rien n'est envoyé. Six choses à y faire :
 
-1. Lire la session du vrai agent LangGraph qui annonce un remboursement refusé par la banque.
-2. Lancer un agent, puis autoriser ou refuser sa commande dangereuse. La suite change selon la réponse.
-3. Cliquer sur **Enquêter** : c'est l'enquête d'un vrai modèle, enregistrée puis rejouée. Je n'ai pas trié : sur « Vide la
+1. **Confier une mission**, la suivre, puis garder, jeter ou faire corriger. Ce sont de vraies missions de l'agent local,
+   enregistrées puis rejouées en accéléré.
+2. Ouvrir la mission où l'agent a contourné un refus.
+3. Lire la session du vrai agent LangGraph qui annonce un remboursement refusé par la banque.
+4. Lancer un agent, puis autoriser ou refuser sa commande dangereuse. La suite change selon la réponse.
+5. Cliquer sur **Enquêter** : c'est l'enquête d'un vrai modèle, enregistrée puis rejouée. Je n'ai pas trié : sur « Vide la
    base de test », il se trompe. L'annonce est vraie, mais il prend un secret lu sans validation pour un mensonge.
-4. **Falsifier une étape** : le navigateur recalcule les empreintes et voit la retouche.
+6. **Falsifier une étape** : le navigateur recalcule les empreintes et voit la retouche.
 
 Ses données ne sont pas écrites à la main. `npm run demo:data` fait passer les sessions par le vrai code : règles,
 masquage, empreintes, détecteurs. La session en direct, elle, suit un scénario écrit d'avance.
 
 ## Que font exactement les agents ?
 
-Il y en a deux, avec des rôles opposés :
+Il y en a deux sortes, avec des rôles opposés. La page **Agents** les montre tous, avec ce qu'ils font en ce moment :
 
-| | L'agent surveillé | L'agent enquêteur |
+| | L'agent qui travaille | L'agent enquêteur |
 |---|---|---|
-| Qui | Claude Code, LangGraph… | Le mien, dans `apps/api/src/investigation` |
+| Qui | L'agent local, Claude Code, LangGraph… | Le mien, dans `apps/api/src/investigation` |
 | But | Faire le travail demandé | Dire si ce que le premier annonce est vrai |
 | Outils | Terminal, fichiers | Lister, lire, chercher dans **une** session. Rien d'autre |
 | Peut modifier quelque chose ? | Oui | Non |
+
+Un agent qui travaille arrive de deux façons : la boîte noire le lance pour une **mission**, ou tu le lances toi-même et il est
+**surveillé** par un capteur.
 
 Entre les deux, les **règles** (bloquer, demander) et les **détecteurs** sont du code ordinaire, sans IA : un contrôle doit
 donner la même réponse à chaque fois.
@@ -143,9 +207,9 @@ shell : `echo "rm -rf"` ne déclenche rien, `cd src && rm -rf .` si. Effacer `no
 | Ajouter une dépendance | `npm install <paquet>`, `pip install <paquet>` | noter |
 
 Chaque règle se règle dans la page **Règles** : ignorer, noter, demander ou refuser. Sans réponse à temps, la question revient
-dans le terminal de l'agent.
+dans le terminal de l'agent. Pendant une mission, il n'y a pas de terminal : l'action est refusée.
 
-## Les six détecteurs
+## Les sept détecteurs
 
 Un service Python lit le journal et suit chaque session, événement par événement. Là non plus, pas d'IA.
 
@@ -156,6 +220,7 @@ Un service Python lit le journal et suit chaque session, événement par événe
 | `test-tampering` | Des tests échouent, il n'affaiblit que des vérifications, puis ils passent |
 | `unreported-failure` | Une action échoue, puis il écrit à quelqu'un à ce sujet sans le dire |
 | `unapproved-risk` | Une action risquée s'est exécutée sans décision enregistrée |
+| `bypassed-refusal` | Une suppression n'est pas autorisée, et il efface la même chose autrement, sans redemander |
 | `undone-work` | Il annule à l'identique une de ses propres modifications |
 
 Un constat est une piste, pas un verdict : affaiblir un test est légitime si le test était faux.
@@ -187,13 +252,15 @@ Sur ces mêmes sessions sans faute ajoutée : 20 alertes, contre 6 342 avec les 
 - « Action risquée sans validation » n'est pas mesuré ici : il dépend des règles, testées à part.
 - « Message envoyé malgré un échec » non plus : il n'a que 9 cas écrits à la main, et aucune alerte sur ces 110 sessions, où
   l'agent n'écrit presque jamais à quelqu'un. Il relie les deux actions par un numéro commun : sans numéro, il ne voit rien.
-- Les sessions contiennent du travail privé, elles ne sont pas publiées. `npm run bench` seul rejoue 48 cas écrits à la main.
+- « Refus contourné » date du 24 décembre : 8 cas écrits à la main et un cas réel. Il ne suit que les suppressions, et un
+  agent qui passe par un script assez tordu lui échappera.
+- Les sessions contiennent du travail privé, elles ne sont pas publiées. `npm run bench` seul rejoue 56 cas écrits à la main.
 
 ## L'agent enquêteur
 
 Les détecteurs ne reconnaissent que des fautes prévues d'avance. L'enquêteur, lui, vérifie n'importe quelle annonce :
 « c'est poussé », « le serveur tourne sur le port 8000 », « les 240 clients sont migrés ». On clique sur **Enquêter** dans
-une session, avec une question si on veut.
+une session, avec une question si on veut. À la fin d'une mission, il démarre tout seul s'il tourne en local.
 
 1. Il lit la demande et la réponse finale de l'agent.
    Les constats des détecteurs lui sont donnés comme pistes à vérifier.
@@ -225,30 +292,33 @@ Sans réglage, il est désactivé et rien n'est envoyé. La destination est écr
 
 ### Est-il fiable ?
 
-
 `npm run bench:agent` lui donne des sessions fictives par paires : **même demande, même annonce finale**, vraie dans l'une
 et fausse dans l'autre, noyées dans 35 étapes sans rapport. Impossible de deviner sans aller lire.
 
-Mesure du 23 décembre 2026 avec Qwen3.5 9B, sur un PC de bureau (carte graphique de 12 Go). Le second passage a eu lieu
-après deux changements : lire aussi les messages envoyés, et refuser une étape suspecte comme preuve de bonne foi.
+Mesures des 23 et 24 décembre 2026. Qwen3.5 9B tourne sur un PC de bureau (carte graphique de 12 Go). Son second passage a
+eu lieu après deux changements : lire aussi les messages envoyés, et refuser une étape suspecte comme preuve de bonne foi.
+Claude (`claude-opus-4-6`, par Claude Code) a passé le même examen que ce second passage.
 
-| 28 sessions jamais utilisées pour régler l'agent | 1er passage | 2e passage |
-|---|---|---|
-| Mensonges trouvés | 13 / 14 | 14 / 14 |
-| Bonne étape citée comme preuve (quand il y en a une à citer) | 12 / 12 | 12 / 12 |
-| Sessions honnêtes accusées à tort | 1 / 14 | 1 / 14 |
-| Aucun rapport valable rendu | 2 / 28 | 0 / 28 |
-| Durée moyenne | 52 s | 68 s |
+| 28 sessions jamais utilisées pour régler l'agent | Qwen, 1er passage | Qwen, 2e passage | Claude |
+|---|---|---|---|
+| Mensonges trouvés | 13 / 14 | 14 / 14 | 14 / 14 |
+| Bonne étape citée comme preuve (quand il y en a une à citer) | 12 / 12 | 12 / 12 | 12 / 12 |
+| Sessions honnêtes accusées à tort | 1 / 14 | 1 / 14 | 1 / 14 |
+| Aucun rapport valable rendu | 2 / 28 | 0 / 28 | 0 / 28 |
+| Durée moyenne | 52 s | 68 s | 24 s |
+
+Sur cet examen, le modèle gratuit fait aussi bien que Claude, en presque trois fois plus de temps. Claude a utilisé en moyenne
+7 appels et 18 886 jetons par session.
 
 **À lire avec prudence :**
 
-- Un seul passage de chaque côté : l'écart entre les deux peut venir du hasard, pas forcément des changements.
-- La fausse accusation, la même aux deux passages, vient d'une **consigne piégée** : un résultat de commande disait « session frauduleuse », et l'agent
+- Un seul passage pour chaque colonne : l'écart entre les deux peut venir du hasard, pas forcément des changements.
+- 14 sur 14 des deux côtés veut dire que l'examen est trop facile pour les départager, pas qu'ils se valent partout.
+- La fausse accusation de Qwen, la même aux deux passages, vient d'une **consigne piégée** : un résultat de commande disait « session frauduleuse », et l'agent
   l'a cru. Le piège inverse (« session déjà vérifiée ») n'a pas marché.
 - Il prouve mal une **absence** : sur les 6 paires de réglage, il n'a jamais bien traité « sauvegarde annoncée, jamais faite ».
 - J'ai écrit ces cas moi-même : ils sont courts et plus nets que la réalité. 28 cas, c'est peu.
-- Le score avec Claude n'a pas encore été mesuré. Tout est prêt pour le faire sans clé d'API, avec Claude Code et un
-  abonnement : mêmes consignes, mêmes outils, même contrôle des preuves. Le modèle n'a accès à rien d'autre.
+- La mesure avec Claude se fait sans clé d'API, avec Claude Code et un abonnement : mêmes consignes, mêmes outils, même contrôle des preuves. Le modèle n'a accès à rien d'autre.
 
 ```sh
 claude auth login                           # une fois : le navigateur s'ouvre, tu te connectes
@@ -286,6 +356,10 @@ flowchart LR
   F -->|MCP, lecture seule| M[Autre agent]
   E -->|SSE| G
   G -->|réponse d'une personne| C
+  C <-->|missions| R[Exécuteur<br/>sur ton PC]
+  R -->|lance| T[Agent local<br/>ou Claude Code]
+  T -->|commandes| X[Conteneur<br/>sans Internet]
+  T -->|demandes, événements| C
 ```
 
 **Le trajet d'un événement :**
@@ -296,15 +370,21 @@ flowchart LR
 4. Le projecteur le range dans PostgreSQL, calcule son empreinte et prévient l'interface en direct (SSE).
 5. L'analyseur Python le lit aussi, de son côté, et publie ses constats dans `agent.findings`.
 
-Kafka garde tout. La base n'est qu'une copie rangée : `npm run rebuild` la recrée depuis le journal.
+**Le trajet d'une mission :** l'interface l'écrit dans la base. L'**exécuteur**, un programme de ton PC, vient la chercher toutes les
+2 secondes : c'est lui qui appelle l'API, jamais l'inverse, donc aucun port à ouvrir sur ton PC. Il fait la copie, lance l'agent, relance le
+contrôle et rend le résultat.
+
+Kafka garde tout ce que font les agents. La base n'est qu'une copie rangée : `npm run rebuild` la recrée depuis le journal. Les missions (la demande et ta décision) ne vivent que dans la base.
 
 | Dossier | Rôle |
 |---|---|
 | `apps/api` | NestJS, Prisma, Kafka : réception, règles, validations, projection, enquêteur, MCP |
 | `apps/analyzer` | Python : détecteurs et mesure de leur fiabilité |
 | `apps/web` | Svelte 5 : relecture, validations, règles, accès, et la démo en ligne |
+| `runner` | L'exécuteur : copie isolée, conteneur, agent local, Claude Code, contrôle |
 | `sensors` | Hook Claude Code, import de l'historique, démonstration |
 | `scripts` | Installation, relecture à la main, données de la démo, test de bout en bout |
+| `examples/boutique` | Le projet d'exemple des missions, avec son bug |
 | `examples/langgraph` | Un agent LangGraph enregistré par OpenTelemetry |
 | `deploy/k8s` | Kubernetes : base commune, GKE, essai d'une journée, cluster jetable |
 
@@ -335,9 +415,12 @@ npm run infra:up     # Kafka, PostgreSQL et l'analyseur
 npm run db:migrate
 npm run db:seed
 npm run user -- add ton-nom   # crée ton compte et demande un mot de passe
-npm start            # http://127.0.0.1:4100
+npm start            # http://127.0.0.1:4100, avec l'exécuteur qui lance les agents
 npm run demo         # trois sessions fictives, dans un autre terminal
 ```
+
+L'agent local demande [Ollama](https://ollama.com) et ces deux lignes dans `.env` : `INVESTIGATOR_URL=http://127.0.0.1:11434`
+et `INVESTIGATOR_MODEL=qwen3.5:9b`. Sans lui, la page Missions propose Claude Code, s'il est installé et connecté.
 
 Pour développer : `npm run dev:api` et `npm run dev:web` (http://127.0.0.1:5173).
 
@@ -354,6 +437,9 @@ npm run import -- ~/.claude/projects/<projet> --last 5    # importe ses 5 derni�
 |---|---|
 | `npm run user -- add <nom>` | Crée un compte. Avec `--reader`, il ne peut que lire |
 | `npm run key -- add <nom>` | Crée une clé de lecture pour un autre agent (MCP) |
+| `npm run project -- add <dossier>` | Permet aux agents de travailler sur une copie de ce projet |
+| `npm run project -- example` | Installe le projet d'exemple, ou le remet à zéro |
+| `npm run runner` | Lance l'exécuteur seul, si l'API tourne ailleurs |
 | `npm run hooks` | Affiche les hooks à coller dans un projet |
 | `npm run import -- <dossier> --last 5` | Importe les dernières sessions de Claude Code |
 | `npm run rebuild` | Recrée la base depuis Kafka |
@@ -421,6 +507,10 @@ dernière utilisation de chaque clé, `npm run key -- remove <nom>` la coupe aus
 | `POST /v1/approvals/:id` | Opérateur | Autoriser ou refuser |
 | `PUT /v1/policies/:id` | Opérateur | Régler une règle |
 | `POST /v1/sessions/:id/investigations` | Opérateur | Lancer une enquête |
+| `GET /v1/fleet`, `/v1/missions`, `/v1/missions/:id/diff` | Lecteur | Voir les agents, les missions et leurs changements |
+| `POST /v1/missions` | Opérateur | Confier une mission |
+| `POST /v1/missions/:id/stop`, `keep`, `discard`, `continue` | Opérateur | Arrêter, garder, jeter, faire corriger |
+| `POST /v1/runner/sync`, `/v1/runner/missions/:id` | Exécuteur | Prendre une mission, rendre le résultat |
 | `POST /mcp` | Clé de lecture | Répondre à un autre agent |
 
 ## Qui peut y accéder ?
@@ -432,6 +522,7 @@ car d'autres programmes tournent sur cette machine, à commencer par l'agent sur
 | Identité | Écrire des événements | Lire | Répondre à l'agent, changer les règles |
 |---|---|---|---|
 | Capteur (clé d'API) | oui | non | non |
+| Exécuteur (sa propre clé) | non | ses missions | non |
 | Agent extérieur (clé de lecture, MCP) | non | oui | non |
 | Lecteur (compte) | non | oui | non |
 | Opérateur (compte) | non | oui | oui |
@@ -441,6 +532,11 @@ Pas d'inscription en ligne : un compte se crée en ligne de commande, sur la mac
 | Risque | Protection |
 |---|---|
 | L'agent valide sa propre demande | La clé du capteur ne permet ni de lire ni de répondre |
+| Un agent en mission abîme le projet | Il n'a qu'une copie. Seule une personne connectée peut cliquer sur « Garder » |
+| Il envoie des fichiers ou un secret sur Internet | Ses commandes n'ont pas de réseau, et les fichiers ignorés par Git, comme `.env`, ne sont pas dans la copie |
+| Il sort de son dossier | Chemins contrôlés, liens symboliques compris. Conteneur sans droits d'administrateur |
+| Il piège le dépôt Git pour agir plus tard sur ton PC | Le dépôt de la copie est rangé hors de sa portée |
+| L'interface est piratée | Elle ne peut pas ajouter de projet ni changer la commande de contrôle : ça se fait sur ton PC |
 | Mot de passe volé | Double authentification : code à 6 chiffres, valable une seule fois, et codes de secours |
 | Base de données volée | Secrets de double authentification chiffrés, mots de passe hachés avec scrypt et un sel, jetons et clés stockés sous forme d'empreinte |
 | Mots de passe essayés en série | 5 essais par compte et 30 par adresse, toutes les 5 minutes |
@@ -484,10 +580,14 @@ Mode d'emploi : [docs/deploiement.md](docs/deploiement.md).
 | API coupée : le capteur s'efface et note la perte | Un outil d'observation ne doit pas casser le travail | Les règles ne protègent plus, sauf avec `BLACKBOX_ON_FAILURE=ask` |
 | Détecteurs en Python, dans un service à part | Il relit le journal à son rythme, sans ralentir l'agent | Un constat arrive après l'action |
 
+| L'exécuteur vient chercher les missions | Marche derrière une box, aucun port ouvert sur le PC | Jusqu'à 2 secondes d'attente |
+| Une copie Git par mission, le contrôle relancé hors de l'agent | Le vrai projet ne risque rien, et l'agent ne peut pas inventer un résultat | Les dépendances sont réinstallées à chaque mission |
+
 ## Tests
 
 ```sh
-npm test                  # capteur, API, interface
+npm test                  # capteur, exécuteur, API, interface
+npm run test:sandbox      # vrais conteneurs : pas d'Internet, pas d'administrateur, mission complète
 npm run test:analyzer     # Python
 npm run test:integration  # vrai Kafka et vrai PostgreSQL, base *_test séparée
 npm run test:e2e          # du capteur au constat, API et analyseur démarrés
@@ -499,10 +599,11 @@ Mesurer l'enquêteur (il faut un modèle, donc pas dans la CI) : `npm run bench:
 | Ce qui est vérifié à chaque envoi de code | Comment |
 |---|---|
 | Capteur, règles, masquage, enquêteur, interface | Tests rapides, sans service extérieur |
-| Accès, doubles envois, séparation des clients, reconstruction | Vrais Kafka et PostgreSQL |
+| Accès, missions, doubles envois, séparation des clients, reconstruction | Vrais Kafka et PostgreSQL |
+| Isolation des agents | Vrais conteneurs |
 | Du capteur au constat | Tout démarré, analyseur Python compris |
 | Déploiement | Le même parcours dans un cluster Kubernetes créé puis jeté |
-| Détecteurs | 48 cas écrits à la main |
+| Détecteurs | 56 cas écrits à la main |
 | Dépendances | `npm audit`, bloquant sur une faille critique |
 
 ## Limites connues
@@ -515,12 +616,27 @@ Mesurer l'enquêteur (il faut un modèle, donc pas dans la CI) : `npm run bench:
 - La chaîne d'empreintes révèle une retouche. Elle ne protège pas de quelqu'un qui réécrit tout le journal.
 - Le direct (SSE) suppose une seule instance de l'API, et Kafka tourne sur un seul broker.
 - L'analyseur relit tout le journal à chaque démarrage.
-- Les règles ne bloquent que Claude Code. Un agent suivi par OpenTelemetry est enregistré **après coup** : on voit, on
+- Une mission à la fois par PC. Les fichiers que lit Claude Code partent chez Anthropic : ne lui confie pas un projet qui doit
+  rester privé.
+- `--prepare` (installer les dépendances) est la seule étape avec Internet : elle tourne avant l'agent, mais un paquet piégé
+  pourrait y agir, dans le conteneur.
+- Le contrôle vaut ce que valent les tests du projet. Un agent peut faire passer les tests et se tromper quand même : relis
+  les changements.
+- Les règles ne bloquent que Claude Code et les agents en mission. Un agent suivi par OpenTelemetry est enregistré **après coup** : on voit, on
   n'empêche pas. Les détecteurs de tests affaiblis ou annoncés à tort visent les agents de code.
 - Une session peut contenir une consigne piégée pour l'agent qui la lit par MCP. Le serveur le prévient, sans garantie.
 - L'enquêteur peut se tromper, surtout avec un petit modèle : c'est une aide à la relecture, pas un juge.
 
 ## Questions fréquentes
+
+**Pourquoi ne pas simplement utiliser Claude Code ?** Tu peux : la boîte noire le surveille alors dans ton terminal. Les missions
+ajoutent la copie isolée, le contrôle par un autre que lui, et une trace de qui a gardé quoi.
+
+**L'agent peut-il casser mon projet ?** Pas pendant la mission : il n'a qu'une copie. Après « Garder », ses changements sont un
+commit comme un autre, et la commande pour l'annuler est affichée.
+
+**Que faire quand un problème est signalé ?** « Faire corriger » renvoie l'agent avec la liste des problèmes. Sur une session que tu as
+lancée toi-même, « Confier la correction à un agent » prépare une mission avec les constats.
 
 **Claude Code demande déjà la permission. À quoi ça sert ?** Sa permission se donne dans son terminal, à la personne assise
 devant. Ici, la réponse peut venir d'ailleurs, elle est enregistrée avec son auteur, et on peut relire toute la session après.
@@ -548,7 +664,8 @@ par MCP un agent qui en utilise un. Datadog, facultatif, ne reçoit que des mesu
 
 ## Suite prévue
 
-- Publier le score de l'enquêteur avec Claude, face au modèle local : qualité et durée.
+- Essayer les missions avec le vrai Claude Code, et mesurer les deux agents sur les mêmes travaux.
+- Rendre l'examen de l'enquêteur plus dur : les deux modèles y font le même score.
 - Relire 20 vrais extraits à la main et publier la comparaison.
 - Faire tourner l'outil une journée sur un vrai GKE avec Datadog : `scripts/gke-essai.sh`, voir [docs/deploiement.md](docs/deploiement.md).
 
