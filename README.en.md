@@ -169,11 +169,12 @@ finding, then does it again in a throwaway Kubernetes cluster.
 
 ## Known limits
 
-- The GKE deployment has only run on a throwaway Kubernetes cluster in CI, never on a real Google Cloud project.
+- The GKE deployment has only run on a throwaway Kubernetes cluster in CI and on a local one, never on a real Google Cloud
+  project. The local one (`npm run k8s:local up`) comes with Grafana, for free.
 - One mission at a time per computer. Passing tests do not prove the work is right: read the changes.
 - Rules only block Claude Code and agents on a mission. An agent followed through OpenTelemetry is recorded, not stopped.
 - An agent with full rights on the machine can disable the sensor. The real answer is to host the black box elsewhere.
 - For a single user, Kafka is oversized. It is here for several agents and several readers, and to practise this architecture.
 
 **Stack:** TypeScript, NestJS, Svelte 5, Prisma, PostgreSQL, Kafka, Python, OpenTelemetry, MCP, Claude or Ollama, Docker,
-Kubernetes, Datadog, GitHub Actions.
+Kubernetes, Datadog, Grafana, Prometheus, Tempo, GitHub Actions.

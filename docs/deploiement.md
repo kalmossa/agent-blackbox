@@ -1,15 +1,47 @@
 # Déployer la boîte noire
 
-Trois niveaux, du plus simple au plus complet. Les conteneurs sont les mêmes partout.
+Quatre niveaux, du plus simple au plus complet. Les conteneurs sont les mêmes partout.
 
 | Où | Pour qui | Coût | Vérifié |
 |---|---|---|---|
 | Ton poste | Essayer, développer | 0 € | oui |
+| Kubernetes sur ton poste, `deploy/k8s/local` | Voir l'outil dans un vrai cluster, avec des courbes et des traces | 0 €, sans compte ni date de fin | oui, sous Windows |
 | Un serveur, `compose.prod.yml` | Une personne, une petite équipe | un petit serveur | oui, de bout en bout en HTTPS local |
 | GKE, `deploy/k8s` | Une équipe déjà sur Google Cloud | cluster, disques et équilibreur facturés | sur un cluster Kubernetes jetable en CI ; **jamais encore sur un vrai projet Google Cloud** |
 
-Dans les deux derniers cas : HTTPS obligatoire, cookie jamais envoyé en clair, double authentification exigée pour
+Sur un serveur et sur GKE : HTTPS obligatoire, cookie jamais envoyé en clair, double authentification exigée pour
 répondre aux agents, base et journal injoignables de l'extérieur.
+
+## Kubernetes sur ton poste, avec Grafana
+
+Il faut Docker, environ 4 Go de mémoire libre, et [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation), qui
+fait tourner un vrai Kubernetes dans Docker.
+
+```sh
+npm run k8s:local up       # la première fois, compte une dizaine de minutes
+npm run k8s:local stop     # éteint et rend la mémoire, sans perdre les données
+npm run k8s:local start    # rallume
+npm run k8s:local demo     # renvoie des sessions fictives, pour avoir des courbes
+npm run k8s:local down     # supprime le cluster et ses données
+```
+
+- L'outil : http://127.0.0.1:4200. La commande `up` affiche celle qui crée ton compte.
+- Grafana : http://127.0.0.1:3300, sans compte. Rien n'est joignable depuis un autre poste.
+
+Ce sont les mêmes fichiers que pour GKE (`deploy/k8s/base`), avec Grafana à la place de Datadog :
+
+```mermaid
+flowchart LR
+  A[API] -->|traces et mesures| C[Collecteur OpenTelemetry]
+  C -->|traces| T[Tempo]
+  P[Prometheus] -->|lit les mesures| C
+  G[Grafana] --> T & P
+```
+
+Le code ne change pas : la bibliothèque Datadog envoie ses traces au format OpenTelemetry et ses mesures en UDP, que le
+collecteur sait lire. Les données sont séparées de l'outil lancé avec `npm start`.
+
+**Limites** : ça tourne tant que ton poste est allumé, sur une seule machine. Ce n'est ni GKE, ni Datadog.
 
 ## Un serveur
 

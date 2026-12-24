@@ -396,6 +396,7 @@ Kafka garde tout ce que font les agents. La base n'est qu'une copie rangée : `n
 - **Svelte** : une interface légère qui se met à jour en direct.
 - **Kubernetes (GKE)** : décrit les services, les redémarre s'ils tombent et limite qui parle à qui.
 - **Datadog** : montre les lenteurs et les erreurs une fois l'outil déployé.
+- **Grafana, Prometheus et Tempo** : la même chose, gratuitement et sur ton poste.
 - **SDK Claude, sans framework d'agent** : la boucle tient dans un fichier, je peux expliquer chaque ligne.
 - **OpenTelemetry** : enregistrer un agent sans écrire un capteur pour chaque outil du marché.
 - **MCP** : un seul branchement pour tous les agents qui parlent ce standard.
@@ -442,6 +443,7 @@ npm run import -- ~/.claude/projects/<projet> --last 5    # importe ses 5 derni�
 | `npm run runner` | Lance l'exécuteur seul, si l'API tourne ailleurs |
 | `npm run hooks` | Affiche les hooks à coller dans un projet |
 | `npm run import -- <dossier> --last 5` | Importe les dernières sessions de Claude Code |
+| `npm run k8s:local up` | Lance tout dans un Kubernetes sur ton poste, avec Grafana. Aussi : `stop`, `start`, `demo`, `down` |
 | `npm run rebuild` | Recrée la base depuis Kafka |
 | `npm run bench` | Mesure les détecteurs |
 | `npm run bench:agent` | Mesure l'enquêteur |
@@ -556,12 +558,14 @@ La double authentification s'active dans la page **Compte**. Sur un serveur, ell
 | Où | Comment | Vérifié |
 |---|---|---|
 | Ton poste | `npm start` | oui |
+| Kubernetes sur ton poste, avec Grafana | `npm run k8s:local up` | oui, gratuit et sans compte |
 | Un serveur, en HTTPS | `npm run prod:up` | oui, de bout en bout en HTTPS local |
 | Kubernetes, prévu pour GKE | `deploy/k8s` | sur un cluster jetable à chaque envoi de code, **jamais sur un vrai projet Google Cloud** |
 
 Dans le cluster, des règles réseau limitent qui parle à qui : la CI vérifie que l'analyseur ne peut pas joindre la base.
 **Datadog** reçoit les traces de l'API et des mesures maison : événements, décisions, temps d'attente d'une réponse, constats,
 enquêtes, appels MCP. Aucun extrait de session n'y part. Pas encore branché sur un vrai compte.
+**Sans rien payer**, les mêmes traces et mesures s'affichent dans Grafana, sur ton poste, avec Prometheus et Tempo.
 
 Mode d'emploi : [docs/deploiement.md](docs/deploiement.md).
 
