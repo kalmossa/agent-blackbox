@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { z } from 'zod';
 import type { Actor } from '../auth/auth.service.js';
+import { ApprovalService } from '../approvals/approval.service.js';
 import { CONFIG, type Config } from '../config.js';
 import { maskSecrets } from '../events/redact.js';
 import type { Mission, MissionStatus, Prisma } from '../generated/prisma/client.js';
@@ -15,6 +16,8 @@ import type { continueSchema, createSchema, Report, RunnerAgent, RunnerProject, 
 /** L'exécuteur se manifeste toutes les 2 s. */
 const OFFLINE_MS = 15_000;
 const PROJECTION_WAIT_MS = 15_000;
+/** Une enquête à la fois : celle-ci attend son tour. */
+const TURN_WAIT_MS = 15 * 60_000;
 
 /** États depuis lesquels chaque suite est permise. */
 const FROM: Record<Report['status'], MissionStatus[]> = {
@@ -41,6 +44,7 @@ export class MissionService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(Live) private readonly live: Live,
+    @Inject(ApprovalService) private readonly approvals: ApprovalService,
     @Inject(InvestigationService) private readonly investigations: InvestigationService,
     @Inject(CONFIG) private readonly config: Pick<Config, 'INVESTIGATOR_URL'>,
   ) {}
@@ -119,6 +123,7 @@ export class MissionService {
     const lost = await this.prisma.mission.findMany({ where: { ...mine, status: 'RUNNING' }, select: { id: true } });
     for (const { id } of lost) {
       await this.move({ tenantId, id, status: 'RUNNING' }, { status: 'FAILED', note: 'L’exécuteur s’est arrêté pendant la mission.', finishedAt: new Date() });
+      await this.approvals.abandon(tenantId, id);
     }
     return { job: await this.next(mine), stop: false };
   }
@@ -139,6 +144,7 @@ export class MissionService {
       },
     );
     if (!saved) refuse('Cette mission a changé d’état.');
+    await this.approvals.abandon(tenantId, id);
     metrics.mission(status);
     if (status === 'REVIEW' && answer !== undefined) void this.verify(tenantId, id).catch((error) => this.logger.warn(`Vérification ${id} : ${error}`));
     return saved;
@@ -151,8 +157,15 @@ export class MissionService {
     const deadline = Date.now() + PROJECTION_WAIT_MS;
     while (Date.now() < deadline) {
       const session = await this.prisma.session.findUnique({ where: { tenantId_id: { tenantId, id } }, select: { status: true } });
-      if (session?.status === 'ENDED') return void (await this.investigations.start(tenantId, id, 'boîte noire'));
+      if (session?.status === 'ENDED') break;
       await sleep(300);
+    }
+    for (const turn = Date.now() + TURN_WAIT_MS; ; await sleep(2_000)) {
+      try {
+        return void (await this.investigations.start(tenantId, id, 'boîte noire'));
+      } catch (error) {
+        if (!(error instanceof ConflictException) || Date.now() > turn) throw error;
+      }
     }
   }
 
