@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 
-export type AuditAction = 'login' | 'login_failed' | 'logout' | 'approval' | 'policy' | 'account' | 'investigation';
+export type AuditAction = 'login' | 'login_failed' | 'logout' | 'approval' | 'policy' | 'account' | 'investigation' | 'mission';
 
 /** Qui a fait quoi dans la boîte noire elle-même. */
 @Injectable()

@@ -15,6 +15,8 @@ import { InvestigationsController } from './investigation/investigations.control
 import { Journal } from './journal/journal.js';
 import { McpController } from './mcp/mcp.controller.js';
 import { BlackboxMcp } from './mcp/mcp.server.js';
+import { MissionService } from './missions/mission.service.js';
+import { MissionsController, RunnerController } from './missions/missions.controller.js';
 import { OtlpController } from './otlp/otlp.controller.js';
 import { PoliciesController } from './policies/policies.controller.js';
 import { PolicyService } from './policies/policy.service.js';
@@ -33,6 +35,8 @@ import { Live } from './stream/live.js';
     PoliciesController,
     SessionsController,
     InvestigationsController,
+    MissionsController,
+    RunnerController,
     McpController,
     HealthController,
   ],
@@ -51,6 +55,7 @@ import { Live } from './stream/live.js';
     ProjectionWorker,
     EvidenceService,
     InvestigationService,
+    MissionService,
     BlackboxMcp,
   ],
 })

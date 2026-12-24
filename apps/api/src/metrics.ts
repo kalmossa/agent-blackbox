@@ -11,5 +11,6 @@ export const metrics = {
   approvalWait: (ms: number) => tracer.dogstatsd.distribution('blackbox.approval.wait_ms', ms),
   finding: (detector: string) => tracer.dogstatsd.increment('blackbox.findings', 1, { detector }),
   mcp: (tool: string) => tracer.dogstatsd.increment('blackbox.mcp.calls', 1, { tool }),
+  mission: (status: string) => tracer.dogstatsd.increment('blackbox.missions', 1, { status }),
   investigation: (status: string) => tracer.dogstatsd.increment('blackbox.investigations', 1, { status }),
 };

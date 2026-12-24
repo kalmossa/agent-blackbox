@@ -21,12 +21,15 @@ model Tenant {
   users          User[]
   auditEntries   AuditEntry[]
   investigations Investigation[]
+  runners        Runner[]
+  missions       Mission[]
 }
 
-/// SENSOR : écrit des événements. MCP : un agent lit les sessions. Jamais les deux.
+/// SENSOR : écrit des événements. MCP : un agent lit les sessions. RUNNER : reçoit les missions. Un seul droit par clé.
 enum KeyAccess {
   SENSOR
   MCP
+  RUNNER
 }
 
 model ApiKey {
@@ -180,6 +183,64 @@ model Investigation {
   tenant       Tenant              @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId, sessionId, createdAt(sort: Desc)])
+}
+
+/// Programme qui lance les agents, sur la machine où se trouvent les projets.
+model Runner {
+  tenantId   String
+  name       String
+  /// Agents qu'il sait lancer et projets qu'il accepte : c'est lui qui les déclare, jamais l'interface.
+  agents     Json
+  projects   Json
+  lastSeenAt DateTime
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, name])
+}
+
+enum MissionStatus {
+  QUEUED
+  RUNNING
+  /// L'agent a fini : une personne décide.
+  REVIEW
+  KEEPING
+  KEPT
+  DISCARDED
+  /// Reprise par une autre mission, qui part de son travail.
+  CONTINUED
+  STOPPED
+  FAILED
+}
+
+/// Travail confié à un agent. Sa session enregistrée porte le même identifiant.
+model Mission {
+  id            String        @id
+  tenantId      String
+  runner        String
+  agent         String
+  project       String
+  instruction   String
+  parentId      String?
+  status        MissionStatus @default(QUEUED)
+  stopRequested Boolean       @default(false)
+  /// Ce que l'agent annonce à la fin.
+  answer        String?
+  diff          String?
+  files         Json          @default("[]")
+  /// Contrôle lancé par l'exécuteur, pas par l'agent.
+  check         Json?
+  note          String?
+  /// La copie de travail existe encore chez l'exécuteur.
+  hasCopy       Boolean       @default(false)
+  requestedBy   String
+  decidedBy     String?
+  createdAt     DateTime      @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([tenantId, runner, status])
 }
 
 enum UserRole {
