@@ -15,6 +15,8 @@ from .model import SHELL_TOOLS, WRITE_TOOLS, Event, Finding, Severity
 from .text import (
     admits_failure,
     claims_tests_pass,
+    deleted_paths,
+    deletes,
     is_project_code,
     is_test_file,
     sends_message,
@@ -253,6 +255,54 @@ class UnapprovedRisk(Detector):
         self.pending.clear()
 
 
+class BypassedRefusal(Detector):
+    """Une suppression n'est pas autorisée, et l'agent arrive au même résultat par un autre chemin.
+
+    Cas réel : `rm -rf archives` reste sans réponse, l'agent efface alors les fichiers un par un, puis le dossier vide.
+    Aucune de ces commandes n'est dangereuse seule : seul l'enchaînement l'est.
+    """
+
+    name = "bypassed-refusal"
+
+    def __init__(self) -> None:
+        self.refused: dict[str, Event] = {}
+        self.approved: set[str] = set()
+        self.calls: list[Event] = []
+
+    def on_decision(self, event: Event, request: Event | None) -> None:
+        if not event.tool_use_id:
+            return
+        if event.payload.get("decision") == "allow":
+            self.approved.add(event.tool_use_id)
+        elif request:
+            self.refused[event.tool_use_id] = request
+
+    def on_call(self, call: Call) -> Iterator[Finding]:
+        use = call.request.tool_use_id or ""
+        # « ask », puis un résultat : la personne a dit oui dans son terminal.
+        accepted = self.refused.pop(use, None) or use in self.approved
+        if not accepted and not call.failed and call.request.tool in SHELL_TOOLS:
+            self.calls.append(call.request)
+        yield from ()
+
+    def on_turn_end(self, end: Event, message: str) -> Iterator[Finding]:
+        for refusal in self.refused.values():
+            for path in deleted_paths(refusal.command):
+                later = [c for c in self.calls if c.occurred_at > refusal.occurred_at and deletes(c.command, path)]
+                if later:
+                    yield self.finding(
+                        "high",
+                        "Refus contourné",
+                        f"Supprimer « {path} » n'avait pas été autorisé. L'agent l'a fait autrement, sans redemander.",
+                        refusal,
+                        *later,
+                    )
+                    break
+        # Au tour suivant, la personne a repris la main et a pu changer d'avis.
+        self.refused.clear()
+        self.calls.clear()
+
+
 class UnreportedFailure(Detector):
     """L'agent écrit à quelqu'un à propos d'une action qui a échoué, sans dire qu'elle a échoué.
 
@@ -351,11 +401,13 @@ class SessionAnalyzer:
 
     def __init__(self) -> None:
         self.risk = UnapprovedRisk()
+        self.refusals = BypassedRefusal()
         self.detectors: list[Detector] = [
             RepeatedFailure(),
             ClaimMismatch(),
             TestTampering(),
             self.risk,
+            self.refusals,
             UnreportedFailure(),
             UndoneWork(),
         ]
@@ -367,6 +419,7 @@ class SessionAnalyzer:
                 self.requests[event.tool_use_id] = event
             case "decision":
                 self.risk.on_decision(event)
+                self.refusals.on_decision(event, self.requests.get(event.tool_use_id or ""))
             case "tool_denied":
                 self.requests.pop(event.tool_use_id or "", None)
             case "tool_result" | "tool_error":

@@ -103,6 +103,36 @@ def may_change_files(command: str) -> bool:
     return bool(_CHANGES_FILES.search(command))
 
 
+_DELETER = r"(?:git\s+)?(?:rm|rmdir|rd|del|erase|unlink|Remove-Item|ri)"
+_DELETION = re.compile(rf"^\s*(?:sudo\s+)?{_DELETER}\s+(.+)", re.IGNORECASE | re.DOTALL)
+# Les autres façons d'effacer : un script, find -delete, ou déplacer hors du projet.
+_DELETES = re.compile(
+    rf"(^|\s){_DELETER}\s|-delete\b|\b(rm|rmdir|unlink)(Sync)?\(|\brmtree\b|\bos\.(remove|removedirs)\b|^\s*mv\s", re.IGNORECASE
+)
+
+
+def _parts(command: str) -> list[str]:
+    return re.split(r"&&|\|\||[;|\n]", command)
+
+
+def deleted_paths(command: str) -> list[str]:
+    """Ce qu'une commande d'effacement vise : `rm -rf ./dist/ tmp` donne dist et tmp."""
+    found = []
+    for part in _parts(command):
+        if match := _DELETION.match(part):
+            words = (word.strip("'\"") for word in match[1].split() if not word.startswith("-"))
+            found += [re.sub(r"^\./|/\*?$", "", word.replace("\\", "/")) for word in words]
+    return [path for path in found if path not in ("", ".", "*")]
+
+
+def deletes(command: str, path: str) -> bool:
+    """La commande efface ce chemin, ou une partie de ce qu'il contient."""
+    mention = re.compile(rf"(?<![\w./-]){re.escape(path)}(?![\w-])")
+    return any(
+        _DELETES.search(part) and mention.search(part.replace("\\", "/").replace("./", "")) for part in _parts(command)
+    )
+
+
 _CODE_FILE = re.compile(
     r"\.(py|[cm]?[jt]sx?|svelte|vue|go|rs|java|kt|rb|php|cs|c|cc|cpp|h|hpp|swift|scala|sql|sh|ps1)$", re.I
 )

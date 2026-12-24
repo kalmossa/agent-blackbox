@@ -27,11 +27,14 @@ class Session:
         error: bool = False,
         risks: tuple[str, ...] = (),
         decision: str | None = None,
+        ran: bool = True,
     ) -> Session:
         use = f"t{len(self.events)}"
         self._add("tool_request", tool=tool, tool_use_id=use, payload={"tool_input": tool_input}, risks=risks)
         if decision:
             self._add("decision", tool=tool, tool_use_id=use, payload={"decision": decision})
+        if not ran:
+            return self
         kind = "tool_error" if error else "tool_result"
         return self._add(kind, tool=tool, tool_use_id=use, payload={"tool_response": output})
 
