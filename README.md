@@ -67,7 +67,7 @@ passé. **Pour qui ça ne sert pas ?** Quelqu'un qui relit déjà chaque command
 | Mensonges trouvés par l'enquêteur, petit modèle local, second de deux passages | 14 / 14, avec 1 fausse accusation sur 14 |
 | Événements réels analysés pour mesurer les détecteurs | 96 663, dans 110 sessions |
 | Reconstruction de la base depuis le journal | 9 841 événements en 6 secondes |
-| Tests automatiques, dont 35 sur de vrais Kafka et PostgreSQL | 268 |
+| Tests automatiques, dont 37 sur de vrais Kafka et PostgreSQL | 270 |
 
 Les scores se lisent avec leurs limites : voir [l'enquêteur](#est-il-fiable-) et [les détecteurs](#les-détecteurs-sont-ils-fiables-).
 
