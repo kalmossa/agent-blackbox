@@ -1,4 +1,5 @@
 // Une mission, du début à la fin : copier le projet, lancer l'agent, contrôler, rendre le résultat.
+import { randomUUID } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { Recorder } from './blackbox.mjs';
 import { runClaude } from './claude.mjs';
@@ -14,11 +15,33 @@ function localModel({ INVESTIGATOR_MODEL: model, INVESTIGATOR_URL: baseURL }) {
   return (request, signal) => client.messages.create({ model, thinking: { type: 'adaptive' }, ...request }, { signal });
 }
 
+async function prepare(project, sandbox) {
+  if (!project.prepare) return;
+  const { ok, output } = await sandbox.run(project.prepare, { network: true, timeout: PREPARE_TIMEOUT_MS });
+  if (!ok) throw new Error(`La préparation du projet a échoué : ${output.slice(-500)}`);
+}
+
 /** Le contrôle ne dépend pas de l'agent : même commande, relancée après lui, dans un conteneur neuf. */
-async function verify({ check }, sandbox) {
-  if (!check) return undefined;
-  const { ok, output } = await sandbox.run(check);
-  return { command: check, ok, output };
+async function verify(project, sandbox, signal) {
+  const command = project.check;
+  if (!command) return undefined;
+  const { ok, output } = await sandbox.run(command);
+  return { command, ok, output, ...(!ok && { failedBefore: await failedBefore(project, signal) }) };
+}
+
+/** Un contrôle rouge n'accuse l'agent que s'il était vert avant lui : on le relance sur une copie neuve. */
+async function failedBefore(project, signal) {
+  const id = randomUUID();
+  try {
+    const { root } = await Workspace.create(id, project);
+    const sandbox = new Sandbox({ root, image: project.image, signal });
+    await prepare(project, sandbox);
+    return !(await sandbox.run(project.check)).ok;
+  } catch {
+    return false; // dans le doute, on montre l'échec sans l'excuser
+  } finally {
+    await Workspace.remove(id).catch(() => {});
+  }
 }
 
 export async function runMission({ mission, previous, project, blackbox, signal, env = process.env, call = localModel(env), agents = {} }) {
@@ -39,10 +62,7 @@ export async function runMission({ mission, previous, project, blackbox, signal,
   let answer;
   let problem;
   try {
-    if (project.prepare && !parent?.hasCopy) {
-      const { ok, output } = await sandbox.run(project.prepare, { network: true, timeout: PREPARE_TIMEOUT_MS });
-      if (!ok) throw new Error(`La préparation du projet a échoué : ${output.slice(-500)}`);
-    }
+    if (!parent?.hasCopy) await prepare(project, sandbox);
     answer = await launch();
   } catch (error) {
     problem = signal.aborted ? signal.reason : error;
@@ -56,6 +76,6 @@ export async function runMission({ mission, previous, project, blackbox, signal,
     const stopped = problem === STOPPED;
     return { status: stopped ? 'STOPPED' : 'FAILED', files, diff, hasCopy: true, note: stopped ? 'Arrêtée avant la fin.' : String(problem.message ?? problem).slice(0, 1000) };
   }
-  const check = await verify(project, sandbox);
+  const check = await verify(project, sandbox, signal);
   return { status: 'REVIEW', answer, files, diff, hasCopy: true, ...(check && { check }) };
 }

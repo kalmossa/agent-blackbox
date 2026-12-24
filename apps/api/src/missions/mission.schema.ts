@@ -37,7 +37,7 @@ export const reportSchema = z.object({
   answer: z.string().max(20_000).optional(),
   diff: z.string().max(300_000).optional(),
   files: z.array(z.object({ path: z.string().max(1000), added: z.number().int(), removed: z.number().int() })).max(500).optional(),
-  check: z.object({ command: z.string().max(500), ok: z.boolean(), output: z.string().max(20_000) }).optional(),
+  check: z.object({ command: z.string().max(500), ok: z.boolean(), output: z.string().max(20_000), failedBefore: z.boolean().optional() }).optional(),
   note: z.string().max(2000).optional(),
   hasCopy: z.boolean().optional(),
 });

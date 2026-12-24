@@ -676,7 +676,7 @@ describe('missions', () => {
     await expect.poll(asked, { timeout: 5_000 }).toMatchObject({ status: 'PENDING' });
     const { createdAt, expiresAt } = (await asked())!;
     expect(Date.parse(expiresAt) - Date.parse(createdAt)).toBeGreaterThan(200_000);
-    await finish(id, { status: 'STOPPED' });
+    await finish(id, { status: 'STOPPED', check: { command: 'npm test', ok: false, output: '', failedBefore: true } });
     expect(await decision).toMatchObject({ decision: 'ask' });
     expect(await asked()).toMatchObject({ status: 'EXPIRED' });
   });
