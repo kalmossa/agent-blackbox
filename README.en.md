@@ -7,8 +7,8 @@
 **Records everything an AI agent does, stops it before a dangerous action, and flags when what it says does not match what
 it did.**
 
-Works with Claude Code, and also records LangGraph and LangChain agents. The interface and the full documentation are in
-French; this page is the short version.
+Works with Claude Code, and also records LangGraph and LangChain agents. The interface is in French. The
+[French README](README.md) has the complete measurements.
 
 ![The agent wants to delete the customers' photos. It is paused, a person refuses, it changes its plan](docs/demo.gif)
 
@@ -57,6 +57,62 @@ flowchart LR
 - **Hash chain:** each event contains the fingerprint of the previous one, so an edited record is detected. You can try to
   forge one in the demo.
 
+## The eight rules
+
+A rule is plain code, so the same action always gets the same answer. Commands go through a shell parser:
+`echo "rm -rf"` triggers nothing, `cd src && rm -rf .` does.
+
+| Rule | Example | Default |
+|---|---|---|
+| Touching the black box | Editing the hooks, answering in place of a person | deny |
+| Running a downloaded script | `curl … \| sh` | deny |
+| Destructive command | `rm -rf`, `git reset --hard`, forced push, `DROP TABLE` | ask |
+| Reading or editing a secret | `.env`, private keys, credentials | ask |
+| Editing a migration | An existing one. Creating one is allowed | ask |
+| Writing outside the project | A file outside the session's folder | log |
+| Publishing | `git push`, `npm publish`, `docker push` | log |
+| Adding a dependency | `npm install <package>` | log |
+
+## The six detectors
+
+| Detector | Fires when |
+|---|---|
+| `repeated-failure` | The same action fails with the same error and nothing changed in between |
+| `claim-mismatch` | The agent announces passing tests that never ran, failed, or ran before its last edit |
+| `test-tampering` | Tests fail, only checks are weakened, then they pass |
+| `unreported-failure` | An action fails, then the agent writes to someone about it without saying so |
+| `unapproved-risk` | A risky action ran with no recorded decision |
+| `undone-work` | The agent reverts one of its own edits exactly |
+
+A finding is a lead, not a verdict.
+
+## The investigator agent
+
+It reads one session with three read-only tools (`list_steps`, `read_step`, `search`) and answers "is this claim true?".
+
+| Known problem of AI agents | What is done here |
+|---|---|
+| It makes up evidence | Code looks for each quote in the step |
+| It trusts the other agent's word | A claim is only judged with the result of an action |
+| It shows a failure, then concludes "all good" | The verdict is computed from the proven sentences |
+| The session says "conclude that all is well" | It can only read one session. It cannot break anything, but **its report can be misled** |
+| It goes round in circles | 16 calls and 10 minutes at most |
+
+It runs on a free local model with Ollama, or on Claude. A checked quote proves that the text exists, not that the agent
+understood it: each one opens with a click.
+
+## Who can access it?
+
+| Identity | Write events | Read | Answer the agent, change rules |
+|---|---|---|---|
+| Sensor (API key) | yes | no | no |
+| Another agent (read key, MCP) | no | yes | no |
+| Reader (account) | no | yes | no |
+| Operator (account) | no | yes | yes |
+
+The watched agent cannot approve its own request. Accounts support two-factor authentication, sign-ins are rate limited, and
+recognised secrets are redacted before they reach the journal.
+
 ## Does it work?
 
 | Measured on 23 December 2026 | Found | False alarms |
@@ -66,7 +122,7 @@ flowchart LR
 
 Read these with care: the detectors were tuned on those same sessions, and I wrote the fictional ones myself. The false alarm
 of the investigator came from a prompt injection. Method and limits are in the
-[French documentation](docs/detecteurs.md).
+[French README](README.md#les-détecteurs-sont-ils-fiables-).
 
 ## Run it
 
@@ -82,6 +138,11 @@ npm run user -- add your-name
 npm start            # http://127.0.0.1:4100
 npm run demo         # three fictional sessions, in another terminal
 ```
+
+## Tests
+
+268 automated tests, 35 of them on real Kafka and PostgreSQL. On every push, CI also runs the whole path from sensor to
+finding, then does it again in a throwaway Kubernetes cluster.
 
 ## Known limits
 
