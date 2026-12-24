@@ -4,7 +4,7 @@ import {
   startInvestigation, subscribe, tamper,
 } from './api';
 
-const silent = { event: () => {}, finding: () => {}, approval: () => {}, investigation: () => {}, open: () => {}, down: () => {} };
+const silent = { event: () => {}, finding: () => {}, approval: () => {}, investigation: () => {}, mission: () => {}, open: () => {}, down: () => {} };
 /** Laisse passer le temps, calculs d'empreintes compris. */
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const settle = (check: () => Promise<void>) =>

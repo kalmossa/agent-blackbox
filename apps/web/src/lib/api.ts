@@ -77,6 +77,37 @@ export type Investigator = { enabled: boolean; model: string; destination: strin
 export type Action = 'off' | 'flag' | 'ask' | 'deny';
 export type Policy = { id: string; title: string; description: string; action: Action };
 
+export type MissionStatus = 'QUEUED' | 'RUNNING' | 'REVIEW' | 'KEEPING' | 'KEPT' | 'DISCARDED' | 'CONTINUED' | 'STOPPED' | 'FAILED';
+export type MissionFile = { path: string; added: number; removed: number };
+export type MissionCheck = { command: string; ok: boolean; output: string };
+/** Travail confié à un agent. Sa session enregistrée porte le même identifiant. */
+export type Mission = {
+  id: string;
+  runner: string;
+  agent: string;
+  project: string;
+  instruction: string;
+  parentId: string | null;
+  status: MissionStatus;
+  stopRequested: boolean;
+  answer: string | null;
+  files: MissionFile[];
+  check: MissionCheck | null;
+  note: string | null;
+  requestedBy: string;
+  decidedBy: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+/** Un poste qui sait lancer des agents. */
+export type Runner = {
+  name: string;
+  online: boolean;
+  agents: { id: string; name: string; model: string; about: string; ready: boolean; reason: string }[];
+  projects: { name: string; check: string; ideas: string[] }[];
+};
+
 export type User = { name: string; role: 'READER' | 'OPERATOR'; totp: boolean; totpMissing: boolean };
 export type AuditEntry = { id: string; at: string; actor: string; action: string; detail: string };
 
@@ -123,6 +154,12 @@ export const checkIntegrity = (id: string) => call<Integrity>(`sessions/${enc(id
 export const getEvent = (id: string) => call<EventContent>(`events/${enc(id)}`);
 export const listApprovals = () => call<Approval[]>('approvals');
 export const answerApproval = (id: string, allow: boolean) => call(`approvals/${enc(id)}`, 'POST', { allow });
+export const listFleet = () => call<Runner[]>('fleet');
+export const listMissions = () => call<Mission[]>('missions');
+export const getMissionDiff = (id: string) => call<{ diff: string }>(`missions/${enc(id)}/diff`);
+export const startMission = (wanted: Pick<Mission, 'runner' | 'project' | 'agent' | 'instruction'>) => call<Mission>('missions', 'POST', wanted);
+export const decideMission = (id: string, verb: 'stop' | 'keep' | 'discard' | 'continue', instruction?: string) =>
+  call<Mission>(`missions/${enc(id)}/${verb}`, 'POST', { instruction });
 export const listPolicies = () => call<Policy[]>('policies');
 export const setPolicy = (id: string, action: Action) => call(`policies/${enc(id)}`, 'PUT', { action });
 
@@ -131,6 +168,7 @@ type StreamHandlers = {
   finding: (finding: Finding) => void;
   approval: (approval: Approval) => void;
   investigation: (investigation: Investigation) => void;
+  mission: (mission: Mission) => void;
   /** Rappelé à chaque reconnexion, pour rattraper ce qui a été manqué. */
   open: () => void;
   down: () => void;
@@ -156,7 +194,7 @@ export function subscribe(on: StreamHandlers): () => void {
   };
   function connect() {
     source = new EventSource('/v1/stream');
-    for (const type of ['event', 'finding', 'approval', 'investigation'] as const) {
+    for (const type of ['event', 'finding', 'approval', 'investigation', 'mission'] as const) {
       source.addEventListener(type, (message) => {
         alive();
         on[type](JSON.parse(message.data));
