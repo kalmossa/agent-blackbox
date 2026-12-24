@@ -1,3 +1,9 @@
+/* Les parenthèses de B612 ressemblent à des crochets : on prend celles de la police du code. */
+@font-face {
+  font-family: 'Rondes';
+  src: url('../../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+28-29;
+}
 /* Couleurs reprises des écrans de cockpit : rouge = alerte, ambre = attention, vert = normal, bleu = action. */
 :root {
   color-scheme: light dark;
@@ -17,13 +23,13 @@
   --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
   --gap: 16px;
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 html, body, #app { height: 100%; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 'B612', 'Segoe UI', system-ui, sans-serif;
+  font: 14px/1.5 'Rondes', 'B612', 'Segoe UI', system-ui, sans-serif;
 }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { line-height: 1.25; text-wrap: balance; }
