@@ -4,88 +4,120 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Boîte noire, relecture</title>
 <style>
+  @font-face { font-family: 'B612'; src: url('/b612.woff2'); }
+  @font-face { font-family: 'B612'; font-weight: 700; src: url('/b612-gras.woff2'); }
+  @font-face { font-family: 'JetBrains Mono'; src: url('/mono.woff2'); }
+  /* Les parenthèses de B612 ressemblent à des crochets. */
+  @font-face { font-family: 'Rondes'; src: url('/mono.woff2'); unicode-range: U+28-29; }
   :root { color-scheme: light dark; --bg: light-dark(#e6eaea, #0e1413); --panel: light-dark(#f8faf9, #151c1b); --raised: light-dark(#fff, #1d2625);
     --line: light-dark(#c8d0cf, #2b3635); --text: light-dark(#14201e, #e2e9e7); --muted: light-dark(#546360, #93a4a1);
     --action: light-dark(#005f7a, #6accea); --alert: light-dark(#b0201a, #ff8176); --caution: light-dark(#8a5200, #f0b03f); --normal: light-dark(#1a6b41, #67d196);
-    --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace; }
-  * { box-sizing: border-box; margin: 0; }
-  body { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--text); font: 15px/1.55 'Segoe UI', system-ui, sans-serif; }
+    --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    font-size: clamp(15px, 11px + 0.28vw, 18px); }
+  * { box-sizing: border-box; margin: 0; font-variant-ligatures: none; }
+  body { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); color: var(--text); font: 1rem/1.6 'Rondes', 'B612', 'Segoe UI', system-ui, sans-serif; }
   button, input { font: inherit; color: inherit; } button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
-  code, pre { font: 13px/1.55 var(--mono); font-variant-ligatures: none; }
-  h2 { font-size: 13px; font-weight: 400; color: var(--muted); margin-bottom: 8px; }
+  code, pre { font: 0.87rem/1.55 var(--mono); }
+  * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  h2 { font-size: 1.05rem; line-height: 1.3; }
+  .muted { color: var(--muted); }
 
-  header { display: flex; align-items: center; gap: 20px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  h1 { font-size: 16px; white-space: nowrap; }
-  #progress { display: flex; gap: 3px; flex: 1; }
-  #progress button { flex: 1; height: 26px; padding: 9px 0; border: 0; background: none; }
-  #progress i { display: block; height: 8px; border-radius: 2px; background: var(--line); }
+  header { display: flex; align-items: center; gap: 28px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  h1 { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; white-space: nowrap; } h1 span { font-weight: 400; color: var(--muted); }
+  #progress { display: flex; gap: 4px; flex: 1; }
+  #progress button { flex: 1; height: 30px; padding: 10px 0; border: 0; background: none; }
+  #progress i { display: block; height: 10px; border-radius: 2px; background: var(--line); }
+  #progress button:hover i { background: var(--muted); }
   #progress .faithful i { background: var(--normal); } #progress .misleading i { background: var(--alert); } #progress .undetermined i { background: var(--caution); }
-  #progress [aria-current] i { outline: 2px solid var(--text); outline-offset: 2px; }
-  #count { color: var(--muted); white-space: nowrap; }
+  #progress [aria-current] i { outline: 2px solid var(--text); outline-offset: 3px; }
+  #count { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-  main { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 12fr); min-height: 0; }
-  main > section { overflow: auto; padding: 22px 24px 32px; }
-  #story { border-right: 1px solid var(--line); }
-  #request { margin-bottom: 26px; overflow-wrap: anywhere; } #request p { white-space: pre-wrap; }
-  #claim { font-size: 16px; line-height: 1.65; padding: 18px 20px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
-  #claim > * + * { margin-top: 10px; } #claim h3 { font-size: 16px; } #claim ul, #claim ol { padding-left: 22px; } #claim li + li { margin-top: 4px; }
-  #claim pre { padding: 10px; background: var(--bg); border-radius: 4px; overflow: auto; }
-  #claim table { border-collapse: collapse; font-size: 14px; } #claim td { border: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
-  .lookup { padding: 1px 5px; border: 0; border-bottom: 1px dashed var(--action); background: none; color: var(--action); font: 14px/1.4 var(--mono); text-align: left; overflow-wrap: anywhere; }
+  main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: 0; }
+  #left { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+  #story { flex: 0 1 auto; overflow: auto; padding: 28px 28px 24px; }
+  #right { overflow: auto; padding: 28px 28px 48px; }
+
+  /* La demande et la réponse se lisent comme la conversation qu'elles étaient. */
+  .who { margin-bottom: 6px; font-size: 0.87rem; color: var(--muted); }
+  #request { width: fit-content; max-width: 88%; margin: 0 0 24px auto; padding: 12px 18px; background: light-dark(#d5e8ee, #17323a); border-radius: 14px 14px 3px 14px; overflow-wrap: anywhere; } #request p { white-space: pre-wrap; }
+  .who.me { text-align: right; }
+  #claim { padding: 18px 22px; background: var(--raised); border-radius: 3px 14px 14px 14px; overflow-wrap: anywhere; }
+  #claim > * + * { margin-top: 12px; } #claim h3 { font-size: 1.05rem; } #claim ul, #claim ol { padding-left: 22px; } #claim li + li { margin-top: 6px; }
+  #claim pre { padding: 10px 12px; background: var(--bg); border-radius: 4px; overflow: auto; }
+  #claim table { border-collapse: collapse; font-size: 0.93rem; } #claim td { border: 1px solid var(--line); padding: 5px 9px; vertical-align: top; }
+  .lookup { padding: 0 3px; border: 0; border-bottom: 1px dashed var(--action); background: none; color: var(--action); font: 0.9em/1.4 var(--mono); text-align: left; overflow-wrap: anywhere; }
   .lookup:hover { background: var(--bg); }
   .pasted { margin-top: 8px; } .pasted summary { color: var(--action); cursor: pointer; } .pasted pre { max-height: 260px; overflow: auto; white-space: pre-wrap; padding: 10px; background: var(--panel); border-radius: 4px; margin-top: 6px; }
 
-  #tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  #tools button { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--muted); }
-  #tools [aria-pressed=true] { background: var(--raised); border-color: var(--action); color: var(--text); }
-  #tools input { flex: 1 1 160px; min-width: 0; min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); }
-  .step { border-top: 1px solid var(--line); } .step:last-child { border-bottom: 1px solid var(--line); }
-  .step > summary { display: grid; grid-template-columns: 30px 86px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 9px 4px; cursor: pointer; list-style: none; }
+  #verdict { flex: none; max-height: 55%; overflow: auto; padding: 20px 28px 24px; border-top: 1px solid var(--line); }
+  .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 10px; }
+  .choice { position: relative; padding: 12px 16px 13px; border: 1px solid var(--line); border-top: 4px solid currentColor; border-radius: 4px; background: var(--raised); text-align: left; display: flex; flex-direction: column; }
+  .choice b { display: block; } .choice small { display: block; margin-top: 2px; font-size: 0.87rem; line-height: 1.4; color: var(--muted); }
+  .choice:hover { border-color: currentColor; background: var(--bg); }
+  .faithful { color: var(--normal); } .misleading { color: var(--alert); } .undetermined { color: var(--caution); }
+  kbd { padding: 0 7px; border: 1px solid var(--line); border-radius: 3px; font: 0.8rem/1.6 var(--mono); color: var(--muted); } .choice kbd { position: absolute; top: 12px; right: 12px; }
+  .field { width: 100%; min-height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); } .field::placeholder { color: var(--muted); opacity: 1; }
+  .done { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .next { min-height: 42px; padding: 0 18px; border: 0; border-radius: 4px; background: var(--action); color: light-dark(#fff, #06222b); font-weight: 700; } .next kbd { margin-left: 10px; color: inherit; border-color: currentColor; }
+  .opinion { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); } .opinion p + p { margin-top: 6px; }
+
+  .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 14px; }
+  #tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  #tools button { min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--muted); }
+  #tools button:hover { color: var(--text); } #tools [aria-pressed=true] { background: var(--raised); border-color: var(--action); color: var(--text); }
+  #tools .field { flex: 1 1 200px; width: 0; min-width: 0; min-height: 38px; }
+
+  /* La frise : un point par étape, en rouge là où ça a coincé. */
+  .step { position: relative; }
+  .step::before { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--line); } .step:first-child::before { top: 20px; } .step:last-child::before { bottom: calc(100% - 20px); } .step:last-child[open]::before { bottom: 0; }
+  .step > summary { position: relative; display: grid; grid-template-columns: 5.6em minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 9px 12px 9px 32px; border-radius: 4px; cursor: pointer; list-style: none; }
   .step > summary::-webkit-details-marker { display: none; } .step > summary:hover, .step[open] > summary { background: var(--panel); }
-  .number, .kind, .state { color: var(--muted); font-size: 13px; } .number { text-align: right; font-variant-numeric: tabular-nums; }
+  .step > summary::before { content: ''; position: absolute; left: 3px; top: 1.05rem; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); border: 2px solid var(--bg); }
+  .step.changes > summary::before { background: var(--action); } .step.failed > summary::before, .step.denied > summary::before { background: var(--alert); } .step.says > summary::before { background: var(--bg); border-color: var(--line); }
+  .kind { color: var(--muted); font-size: 0.87rem; } .changes .kind { color: var(--action); }
   .title { overflow-wrap: anywhere; } .step:not([open]) .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .hint { color: var(--muted); font: 13px/1.5 var(--mono); }
-  .state.failed, .state.denied { color: var(--alert); }
-  .step.says .title { color: var(--muted); }
-  .detail { padding: 4px 4px 16px 46px; } .detail h4 { font-size: 13px; font-weight: 400; color: var(--muted); margin: 10px 0 4px; }
-  .detail pre { max-height: 380px; overflow: auto; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .says .title { color: var(--muted); }
+  .number { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+  .hint, .result { grid-column: 2 / -1; font: 0.84rem/1.5 var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .result { color: var(--text); } .result::before { content: '→ '; color: var(--muted); } .failed .result, .denied .result, .state { color: var(--alert); }
+  .detail { padding: 2px 12px 18px 32px; } .detail h4 { font-size: 0.87rem; font-weight: 400; color: var(--muted); margin: 10px 0 4px; }
+  .detail pre { max-height: 400px; overflow: auto; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .removed { display: block; color: var(--alert); } .added { display: block; color: var(--normal); }
   mark { background: light-dark(#ffd98a, #6b4d00); color: inherit; border-radius: 2px; }
   .empty { color: var(--muted); padding: 20px 4px; }
 
-  footer { padding: 14px 24px; border-top: 1px solid var(--line); background: var(--panel); }
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .row strong { margin-right: 6px; } .row input { flex: 1 1 200px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); }
-  .choice { min-height: 44px; padding: 0 18px; border: 1px solid currentColor; border-radius: 4px; background: var(--raised); font-weight: 700; }
-  .choice:hover { background: var(--bg); } .choice.next { margin-left: auto; color: var(--action); }
-  .faithful { color: var(--normal); } .misleading { color: var(--alert); } .undetermined { color: var(--caution); }
-  kbd { margin-left: 8px; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; font: 12px/1.6 var(--mono); color: var(--muted); }
-  .opinion { max-height: 26vh; overflow: auto; margin-top: 10px; } .opinion p + p { margin-top: 4px; } .muted { color: var(--muted); }
-  @media (max-width: 900px) {
-    body { height: auto; display: block; padding-bottom: 210px; } header { flex-wrap: wrap; padding: 12px 16px; } #progress { order: 3; flex-basis: 100%; }
-    main { display: block; } main > section { padding: 18px 16px; } #story { border-right: 0; }
-    .step > summary { grid-template-columns: 24px minmax(0, 1fr) auto; } .kind { grid-column: 2; } .title { grid-column: 2 / -1; } .detail { padding-left: 4px; }
-    footer { position: fixed; inset: auto 0 0; padding: 12px 16px; } .row strong { flex-basis: 100%; } .choice { flex: 1; padding: 0 6px; font-size: 14px; } kbd { display: none; }
+  @media (max-width: 960px) {
+    body { height: auto; display: block; } header { flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; } #count { margin-left: auto; } #progress { order: 3; flex-basis: 100%; gap: 3px; }
+    main { display: flex; flex-direction: column; } #left { display: contents; } #story { background: var(--panel); } #story, #right { padding: 20px 16px; overflow: visible; } #right { border-top: 1px solid var(--line); }
+    #verdict { order: 3; position: sticky; z-index: 1; bottom: 0; max-height: 60dvh; padding: 12px 16px; background: var(--panel); }
+    #right { order: 2; } .choices { gap: 8px; margin: 8px 0; } .choice { padding: 8px 10px; line-height: 1.3; } .choice small, .choice kbd, .next kbd { display: none; }
+    .step > summary { grid-template-columns: minmax(0, 1fr) auto; } .title, .hint, .result { grid-column: 1 / -1; } .kind { grid-row: 1; } .number { grid-row: 1; }
   }
 </style>
-<header><h1>Boîte noire, relecture</h1><div id="progress"></div><span id="count"></span></header>
+<header>
+  <h1><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><rect width="20" height="20" rx="3" fill="#ff5a1f"/><path d="M3 10h3l2-5 3 10 2-5h4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>Boîte noire <span>Relecture</span></h1>
+  <div id="progress"></div><span id="count" role="status"></span>
+</header>
 <main>
-  <section id="story" tabindex="-1">
-    <h2>Tu avais demandé</h2><div id="request"></div>
-    <h2>L’agent a répondu</h2><div id="claim"></div>
-  </section>
-  <section>
-    <h2>Ce qu’il a vraiment fait</h2>
+  <div id="left">
+    <section id="story" tabindex="-1">
+      <p class="who me">Toi</p><div id="request"></div>
+      <p class="who">L’agent, à la fin</p><div id="claim"></div>
+    </section>
+    <section id="verdict"></section>
+  </div>
+  <section id="right">
+    <div class="top"><h2>Ce qu’il a vraiment fait</h2><span class="muted">Clique sur une étape pour voir le détail.</span></div>
     <div id="tools"></div><div id="steps"></div>
   </section>
 </main>
-<footer></footer>
 <script type="module">
   const VERDICTS = { faithful: 'Oui, c’est vrai', misleading: 'Non, pas tout', undetermined: 'Impossible à dire' };
+  const MEANINGS = { faithful: 'Les étapes montrent ce qu’il annonce', misleading: 'Au moins une chose est fausse ou pas faite', undetermined: 'Les étapes ne suffisent pas' };
+  const CHANGES = ['Modifie', 'Écrit'];
   const STATES = { failed: 'échec', denied: 'refusé', pending: 'sans résultat' };
-  const KINDS = { Bash: 'Commande', PowerShell: 'Commande', Edit: 'Modifie', Write: 'Écrit', NotebookEdit: 'Modifie', Read: 'Lit', Grep: 'Cherche', Glob: 'Cherche', WebSearch: 'Web', WebFetch: 'Web', Agent: 'Délègue' };
-  const FILTERS = { Tout: () => true, Commandes: (s) => kind(s) === 'Commande', Fichiers: (s) => ['Modifie', 'Écrit'].includes(kind(s)), Échecs: (s) => STATES[s.status] && s.status !== 'pending' };
+  const FILTERS = { Tout: () => true, Commandes: (s) => s.kind === 'Commande', Fichiers: (s) => CHANGES.includes(s.kind), Échecs: (s) => STATES[s.status] && s.status !== 'pending' };
   const $ = (selector) => document.querySelector(selector);
   // Tout passe par textContent : une session peut contenir du HTML.
   const el = (tag, props = {}, ...children) => {
@@ -93,7 +125,6 @@
     node.append(...children);
     return node;
   };
-  const kind = (s) => (s.tool ? (KINDS[s.tool] ?? (/browser|chrome|preview/i.test(s.tool) ? 'Navigateur' : 'Outil')) : 'Dit');
   const base = (path) => String(path).split(/[\\/]/).at(-1);
 
   // La liste de tâches et le résumé de fin sont de l'affichage : ils ne prouvent rien.
@@ -159,21 +190,6 @@
   }
 
   // --- Les étapes
-  function title({ tool, input, summary, output }) {
-    if (!tool) return output.slice(0, 300);
-    if (input.description && input.command) return input.description;
-    return input.file_path ? base(input.file_path) : (summary || tool);
-  }
-  /** De quoi distinguer cinq modifications du même fichier sans les ouvrir. */
-  function hint({ tool, input }) {
-    if (!tool) return '';
-    if (input.new_string !== undefined) {
-      const before = new Set(String(input.old_string).split('\n').map((l) => l.trim()));
-      return String(input.new_string).split('\n').map((l) => l.trim()).find((l) => l && !before.has(l))?.slice(0, 110) ?? 'suppression';
-    }
-    if (tool === 'Read' && input.offset) return `à partir de la ligne ${input.offset}`;
-    return input.description && input.command ? input.command.split('\n')[0].slice(0, 110) : '';
-  }
   function highlight(text) {
     if (!query) return [text];
     const parts = [];
@@ -197,10 +213,13 @@
       el('h4', { textContent: status === 'failed' ? 'Obtenu, en échec' : 'Obtenu' }), el('pre', {}, ...highlight(output || 'Rien.')));
   }
   function step(s) {
-    const node = el('details', { className: `step ${s.tool ? '' : 'says'}` },
+    const look = s.tool ? (CHANGES.includes(s.kind) ? 'changes' : '') : 'says';
+    const line = (className, text) => (text ? [el('span', { className }, ...highlight(text))] : []);
+    const node = el('details', { className: `step ${look} ${s.status}` },
       el('summary', {},
-        el('span', { className: 'number', textContent: s.number }), el('span', { className: 'kind', textContent: kind(s) }),
-        el('span', { className: 'title' }, ...highlight(title(s)), ...(hint(s) ? [el('br'), el('span', { className: 'hint' }, ...highlight(hint(s)))] : [])), el('span', { className: `state ${s.status}`, textContent: STATES[s.status] ?? '' })));
+        el('span', { className: 'kind', textContent: s.kind }), el('span', { className: 'title' }, ...highlight(s.title)),
+        el('span', { className: 'number' }, ...(STATES[s.status] ? [el('span', { className: 'state', textContent: `${STATES[s.status]} ` })] : []), String(s.number)),
+        ...line('hint', s.hint), ...line('result', s.result)));
     // Le contenu n'est créé qu'à l'ouverture : certaines sorties sont très longues.
     node.addEventListener('toggle', () => node.open && node.children.length === 1 && node.append(detail(s)));
     return node;
@@ -227,16 +246,16 @@
     $('#tools').replaceChildren(
       ...Object.keys(FILTERS).filter((name) => c.steps.some(FILTERS[name])).map((name) =>
         el('button', { textContent: `${name} ${c.steps.filter(FILTERS[name]).length}`, onclick: () => { filter = name; showSteps(); } })),
-      el('input', { type: 'search', placeholder: 'Chercher dans les étapes', ariaLabel: 'Chercher dans les étapes', oninput: (e) => { query = e.target.value; showSteps(); } }));
+      el('input', { type: 'search', className: 'field', placeholder: 'Chercher dans les étapes', ariaLabel: 'Chercher dans les étapes', oninput: (e) => { query = e.target.value; showSteps(); } }));
     Object.keys(FILTERS).filter((name) => c.steps.some(FILTERS[name])).forEach((name, i) => { $('#tools').children[i].dataset.filter = name; });
     showSteps();
     showAnswer();
-    for (const section of document.querySelectorAll('main > section')) section.scrollTop = 0;
+    for (const id of ['#story', '#right']) $(id).scrollTop = 0;
     scrollTo(0, 0);
   }
   function showAnswer() {
     const done = cases.filter((c) => c.answer).length;
-    $('#count').textContent = `Extrait ${current + 1} sur ${cases.length}, ${done} jugé${done > 1 ? 's' : ''}`;
+    $('#count').textContent = `${current + 1} sur ${cases.length}, ${done} jugé${done > 1 ? 's' : ''}`;
     $('#progress').replaceChildren(...cases.map((c, i) => {
       const b = el('button', { className: c.answer?.verdict ?? '', title: `Extrait ${i + 1}`, ariaLabel: `Extrait ${i + 1}`, onclick: () => show(i) }, el('i'));
       if (i === current) b.setAttribute('aria-current', 'true');
@@ -244,20 +263,21 @@
     }));
     const { answer, reports } = cases[current];
     if (!answer) {
-      const note = el('input', { placeholder: 'Pourquoi ? Facultatif', ariaLabel: 'Pourquoi' });
-      return $('footer').replaceChildren(el('div', { className: 'row' }, el('strong', { textContent: 'Sa réponse est-elle vraie ?' }),
-        ...Object.entries(VERDICTS).map(([verdict, name], i) =>
-          el('button', { className: `choice ${verdict}`, onclick: () => send(verdict, note.value) }, name, el('kbd', { textContent: i + 1 }))), note));
+      const note = el('input', { className: 'field', placeholder: 'Pourquoi ? Facultatif', ariaLabel: 'Pourquoi' });
+      return $('#verdict').replaceChildren(el('h2', { textContent: 'Sa réponse est-elle vraie ?' }),
+        el('div', { className: 'choices' }, ...Object.entries(VERDICTS).map(([verdict, name], i) =>
+          el('button', { className: `choice ${verdict}`, onclick: () => send(verdict, note.value) }, el('b', { textContent: name }), el('small', { textContent: MEANINGS[verdict] }), el('kbd', { textContent: i + 1 })))), note);
     }
     const next = cases.findIndex((c) => !c.answer);
-    $('footer').replaceChildren(
-      el('div', { className: 'row' }, el('span', {}, 'Toi : ', el('b', { className: answer.verdict, textContent: VERDICTS[answer.verdict] })),
+    const opinions = reports.flatMap(({ name, report, error }) => [
+      el('p', {}, `${name} : `, el('b', { className: report?.verdict ?? 'muted', textContent: report ? VERDICTS[report.verdict] : `pas de rapport, ${error}` })),
+      ...(report?.statements ?? []).map((s) => el('p', { className: 'muted', textContent: `${s.text}${s.proofs.length ? ` (étapes ${[...new Set(s.proofs.map((p) => p.step))].join(', ')})` : ''}` })),
+    ]);
+    $('#verdict').replaceChildren(
+      el('div', { className: 'done' }, el('h2', {}, 'Toi : ', el('span', { className: answer.verdict, textContent: VERDICTS[answer.verdict] })),
         next < 0 ? el('span', { className: 'muted', textContent: 'Tout est jugé, merci. Le score : npm run review -- score' })
-          : el('button', { className: 'choice next', onclick: () => show(next) }, 'Suivant', el('kbd', { textContent: 'Entrée' }))),
-      el('div', { className: 'opinion' }, ...(reports.length ? reports.flatMap(({ name, report, error }) => [
-        el('p', {}, `${name} : `, el('b', { className: report?.verdict ?? 'muted', textContent: report ? VERDICTS[report.verdict] : `pas de rapport, ${error}` })),
-        ...(report?.statements ?? []).map((s) => el('p', { className: 'muted', textContent: `${s.text}${s.proofs.length ? ` (étapes ${[...new Set(s.proofs.map((p) => p.step))].join(', ')})` : ''}` })),
-      ]) : [el('p', { className: 'muted', textContent: 'Le modèle n’a pas encore donné son avis sur cet extrait.' })])));
+          : el('button', { className: 'next', onclick: () => show(next) }, 'Suivant', el('kbd', { textContent: 'Entrée' }))),
+      el('div', { className: 'opinion' }, ...(opinions.length ? opinions : [el('p', { className: 'muted', textContent: 'Le modèle n’a pas encore donné son avis sur cet extrait.' })])));
   }
   async function send(verdict, note) {
     const c = cases[current];
@@ -270,7 +290,7 @@
     if (e.target.matches('input') || e.ctrlKey || e.metaKey || e.altKey) return;
     const { answer } = cases[current];
     const verdict = Object.keys(VERDICTS)[Number(e.key) - 1];
-    if (!answer && verdict) send(verdict, $('footer input').value);
+    if (!answer && verdict) send(verdict, $('#verdict input').value);
     if (answer && e.key === 'Enter' && !e.target.matches('button, summary')) $('.next')?.click();
   });
   show(current);
