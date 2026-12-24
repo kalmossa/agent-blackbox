@@ -8,7 +8,6 @@
     "db:seed": "npm run build && node dist/cli/seed.js",
     "user": "node dist/cli/user.js",
     "key": "node dist/cli/key.js",
-    "bench:agent": "npm run -s build && node dist/bench/run.js",
     "rebuild": "npm run build && node dist/cli/rebuild.js",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "check": "prisma generate && tsc --noEmit",
