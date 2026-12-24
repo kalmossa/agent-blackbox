@@ -2,7 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const DECISION_TIMEOUT_MS = 65_000;
+/** Plus long que l'attente d'une personne côté serveur (MISSION_APPROVAL_TIMEOUT_MS). */
+export const DECISION_TIMEOUT_MS = 290_000;
 
 export class Blackbox {
   constructor({ url, runnerKey, sensorKey }) {

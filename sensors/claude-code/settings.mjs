@@ -6,10 +6,11 @@ const entry = (matcher, timeout = 5) => [
   { ...(matcher && { matcher }), hooks: [{ type: 'command', command: `node "${script}"`, timeout }] },
 ];
 
-export const hooks = () => ({
+/** @param decisionTimeout secondes laissées à la demande d'autorisation */
+export const hooks = (decisionTimeout = 70) => ({
   SessionStart: entry(),
   UserPromptSubmit: entry(),
-  PreToolUse: entry('*', 70),
+  PreToolUse: entry('*', decisionTimeout),
   PostToolUse: entry('*'),
   PostToolUseFailure: entry('*'),
   SubagentStop: entry(),

@@ -11,6 +11,8 @@ const schema = z.object({
   KAFKA_GROUP: z.string().default('projector'),
   /** Temps laissé à une personne pour valider. Doit rester sous le délai du capteur. */
   APPROVAL_TIMEOUT_MS: z.coerce.number().default(55_000),
+  /** Pour une mission, personne n'est devant un terminal : on laisse plus de temps. Doit rester sous le délai de l'exécuteur. */
+  MISSION_APPROVAL_TIMEOUT_MS: z.coerce.number().default(270_000),
   API_PORT: z.coerce.number().default(4100),
   API_HOST: z.string().default('127.0.0.1'),
   /** Chiffre les secrets de double authentification. La perdre oblige chacun à la réactiver. */

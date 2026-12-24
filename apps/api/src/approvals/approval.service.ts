@@ -24,7 +24,7 @@ export class ApprovalService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(IngestService) private readonly ingest: IngestService,
     @Inject(Live) private readonly live: Live,
-    @Inject(CONFIG) private readonly config: Pick<Config, 'APPROVAL_TIMEOUT_MS'>,
+    @Inject(CONFIG) private readonly config: Pick<Config, 'APPROVAL_TIMEOUT_MS' | 'MISSION_APPROVAL_TIMEOUT_MS'>,
   ) {}
 
   /** Journalise la demande d'outil, puis répond avant que l'agent ne l'exécute. */
@@ -58,14 +58,22 @@ export class ApprovalService {
     return this.close({ tenantId, id, expiresAt: { gt: new Date() } }, allow ? 'ALLOWED' : 'DENIED', name);
   }
 
+  /** L'agent est arrêté : ses questions n'attendent plus de réponse. */
+  async abandon(tenantId: string, sessionId: string) {
+    const open = await this.prisma.approval.findMany({ where: { tenantId, sessionId, status: 'PENDING' }, select: { id: true } });
+    for (const { id } of open) await this.close({ tenantId, id }, 'EXPIRED');
+  }
+
   private async waitForHuman(event: JournalEvent) {
-    const { tenantId } = event;
-    const expiresAt = new Date(Date.now() + this.config.APPROVAL_TIMEOUT_MS);
+    const { tenantId, sessionId } = event;
+    const mission = await this.prisma.mission.count({ where: { tenantId, id: sessionId, status: 'RUNNING' } });
+    const patience = mission ? this.config.MISSION_APPROVAL_TIMEOUT_MS : this.config.APPROVAL_TIMEOUT_MS;
+    const expiresAt = new Date(Date.now() + patience);
     const approval = await this.prisma.approval.create({
       data: {
         id: randomUUID(),
         tenantId,
-        sessionId: event.sessionId,
+        sessionId,
         tool: event.tool ?? '',
         summary: summarize(event),
         payload: (event.payload.tool_input ?? {}) as Prisma.InputJsonObject,

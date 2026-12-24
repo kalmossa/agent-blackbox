@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { DECISION_TIMEOUT_MS } from './blackbox.mjs';
 import { hooks } from '../sensors/claude-code/settings.mjs';
 import { firstMessage } from './local.mjs';
 import { ToolError, TOOLS, useTool } from './tools.mjs';
@@ -55,7 +56,7 @@ export async function runClaude({ id, instruction, previous = [], check, folder,
     const settings = join(folder, 'claude.json');
     await Promise.all([
       writeFile(mcp, JSON.stringify({ mcpServers: { [SERVER]: { type: 'http', url: server.url } } })),
-      writeFile(settings, JSON.stringify({ hooks: hooks() })),
+      writeFile(settings, JSON.stringify({ hooks: hooks(DECISION_TIMEOUT_MS / 1000 + 5) })),
     ]);
     const [program, ...first] = command;
     const args = [
@@ -66,7 +67,7 @@ export async function runClaude({ id, instruction, previous = [], check, folder,
       `Tu travailles seul sur une copie du projet, sans Internet et sans git. Pour lancer une commande, utilise l'outil Bash du serveur « ${SERVER} » : le projet y est dans /projet.${check ? ` Lance « ${check} » après ta dernière modification.` : ''} Une action refusée ne se contourne pas. Termine par un court message en français : ce que tu as changé, ce que tu as vérifié, ce qui reste à faire. N'annonce que ce que tu as vraiment fait.`,
     ];
     const output = await new Promise((resolve, reject) => {
-      const child = spawn(program, args, { cwd: root, env, signal, windowsHide: true });
+      const child = spawn(program, args, { cwd: root, env: { ...env, BLACKBOX_DECISION_TIMEOUT_MS: String(DECISION_TIMEOUT_MS) }, signal, windowsHide: true });
       let [out, err] = ['', ''];
       child.stdout.setEncoding('utf8').on('data', (text) => (out += text));
       child.stderr.setEncoding('utf8').on('data', (text) => (err += text));

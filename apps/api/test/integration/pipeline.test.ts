@@ -667,6 +667,20 @@ describe('missions', () => {
     expect(audit.filter((e) => e.action === 'mission').map((e) => e.detail.split(' : ')[0])).toEqual(['Gardée', 'Confiée']);
   });
 
+  it('laisse plus de temps pour répondre, sauf si la mission s’arrête', async () => {
+    type Item = { sessionId: string; status: string; createdAt: string; expiresAt: string };
+    const id = await running();
+    const event = makeEvent(id, { payload: { tool_input: { command: 'cat .env' } } });
+    const decision = call('/v1/decisions', tenants[0], 'SENSOR', event).then((r) => r.json());
+    const asked = async () => (await json<Item[]>('/v1/approvals')).find((a) => a.sessionId === id);
+    await expect.poll(asked, { timeout: 5_000 }).toMatchObject({ status: 'PENDING' });
+    const { createdAt, expiresAt } = (await asked())!;
+    expect(Date.parse(expiresAt) - Date.parse(createdAt)).toBeGreaterThan(200_000);
+    await finish(id, { status: 'STOPPED' });
+    expect(await decision).toMatchObject({ decision: 'ask' });
+    expect(await asked()).toMatchObject({ status: 'EXPIRED' });
+  });
+
   it('jette un travail, et fait supprimer la copie une fois', async () => {
     const id = await running();
     await finish(id);

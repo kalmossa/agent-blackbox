@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const TIMEOUT_MS = 1500;
-/** Plus long que l'attente d'une personne côté serveur (APPROVAL_TIMEOUT_MS). */
+/** Plus long que l'attente d'une personne côté serveur (APPROVAL_TIMEOUT_MS). L'exécuteur de missions l'allonge. */
 const DECISION_TIMEOUT_MS = 65_000;
 const ROOT = new URL('../../', import.meta.url);
 
@@ -93,7 +93,7 @@ async function main() {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.BLACKBOX_API_KEY ?? '' },
       body: JSON.stringify(event),
-      signal: AbortSignal.timeout(needsDecision ? DECISION_TIMEOUT_MS : TIMEOUT_MS),
+      signal: AbortSignal.timeout(needsDecision ? Number(process.env.BLACKBOX_DECISION_TIMEOUT_MS ?? DECISION_TIMEOUT_MS) : TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     if (needsDecision) process.stdout.write(toHookOutput(await res.json()));
