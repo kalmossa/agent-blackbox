@@ -14,6 +14,7 @@
     "infra:up": "docker compose up -d --wait",
     "prod:up": "docker compose -f docker-compose.yml -f compose.prod.yml up -d --build --wait",
     "k8s:secret": "node scripts/k8s-secret.mjs",
+    "k8s:local": "node scripts/k8s-local.mjs",
     "infra:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w api",
     "db:seed": "npm run db:seed -w api",

@@ -93,6 +93,11 @@ jobs:
             const service = require("fs").readFileSync("/tmp/datadog.yaml", "utf8").split(/^---$/m)
               .find((d) => /^kind: Service$/m.test(d) && /^  name: datadog$/m.test(d));
             if (!service?.includes("8126") || !service.includes("8125")) throw new Error("service datadog:8126 absent");'
+      - name: La version locale avec Grafana est acceptée
+        run: |
+          kubectl apply -f deploy/k8s/observability/namespace.yaml
+          kubectl apply --dry-run=server -k deploy/k8s/observability
+          kubectl apply --dry-run=server -k deploy/k8s/local
       - name: Du capteur au constat, dans le cluster
         env:
           BLACKBOX_URL: http://127.0.0.1:4100

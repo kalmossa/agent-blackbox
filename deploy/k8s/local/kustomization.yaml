@@ -1,0 +1,10 @@
+# Sur ton poste, gratuit : mêmes fichiers que GKE, avec Grafana à la place de Datadog. Voir scripts/k8s-local.mjs
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: blackbox
+resources: [../base]
+patches: [{ path: api.yaml }, { path: service.yaml }]
+images:
+  - { name: blackbox-api, newTag: local }
+  - { name: blackbox-migrate, newTag: local }
+  - { name: blackbox-analyzer, newTag: local }

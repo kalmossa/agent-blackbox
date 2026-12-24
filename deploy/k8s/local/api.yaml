@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api }
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          env:
+            # Rien à changer dans le code : la bibliothèque Datadog sait envoyer les traces au standard OpenTelemetry.
+            - { name: DD_TRACE_ENABLED, value: "true" }
+            - { name: OTEL_TRACES_EXPORTER, value: otlp }
+            - { name: DD_AGENT_HOST, value: collector.observability.svc.cluster.local }
+            # Vise le même port que les traces : il refuse les mesures Datadog en HTTP, qui repartent alors en UDP (8125).
+            - { name: DD_TRACE_AGENT_URL, value: "http://collector.observability.svc.cluster.local:4318" }
+            - { name: DD_SERVICE, value: blackbox-api }
+            - { name: DD_ENV, value: local }
+            - { name: DD_REMOTE_CONFIGURATION_ENABLED, value: "false" }

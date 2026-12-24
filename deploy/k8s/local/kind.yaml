@@ -1,0 +1,9 @@
+# Un cluster Kubernetes dans Docker, joignable seulement depuis ce poste.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: blackbox
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - { containerPort: 30100, hostPort: 4200, listenAddress: 127.0.0.1 } # l'outil
+      - { containerPort: 30300, hostPort: 3300, listenAddress: 127.0.0.1 } # Grafana
