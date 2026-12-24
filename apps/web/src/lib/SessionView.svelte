@@ -3,7 +3,8 @@
   import {
     type AgentEvent, checkIntegrity, type Finding, type Integrity, listEvents, listFindings, type Session,
   } from './api';
-  import { Tamper } from './demo';
+  import { correction } from './correction';
+  import { DEMO, Tamper } from './demo';
   import { count, date, duration, place, short } from './format';
   import Investigation from './Investigation.svelte';
   import { store } from './state.svelte';
@@ -37,6 +38,9 @@
     })),
   );
   const flags = $derived(located.flatMap(({ finding, indexes: at }) => (at.length ? [{ index: at.at(-1)!, finding }] : [])));
+  const investigation = $derived(store.investigations.find((i) => i.sessionId === session.id));
+  /** Vide si rien n'est à reprendre. Une mission se corrige depuis sa propre page, la démo ne rejoue que ses exemples. */
+  const fix = $derived(DEMO || store.missions.some((m) => m.id === session.id) ? '' : correction({ findings, investigation }));
   const flagged = $derived(new Set(located.flatMap((l) => l.indexes)));
 
   function merge<T extends { id: string }>(known: T[], added: T[]): T[] {
@@ -172,6 +176,9 @@
     {/if}
 
     <Investigation sessionId={session.id} {indexes} onselect={select} />
+    {#if fix}
+      <p class="fix"><a class="button" href="#/missions" onclick={() => (store.draft = `Un autre agent a travaillé sur « ${session.title ?? ''} ».\n\n${fix}`)}>Confier la correction à un agent</a></p>
+    {/if}
 
     <div class="split">
       <StepList {steps} {current} {flagged} onselect={select} />
@@ -202,6 +209,8 @@
   .notice { padding: 10px 16px; }
   .recorder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 4px 16px 10px; }
   .play { align-self: center; min-width: 88px; }
+  .fix { padding: 0 16px 10px; }
+  .fix a { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
   .findings { flex: none; max-height: 122px; overflow-y: auto; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); background: var(--panel); }
   .findings button { width: 100%; display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 10px; padding: 6px 16px; border: 0; background: none; text-align: left; }
   .findings button:hover { background: var(--raised); }
