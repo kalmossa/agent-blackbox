@@ -17,7 +17,8 @@ import { type Actor, AuthService, hashToken } from './auth.service.js';
 type AccessRequest = Request & { tenantId?: string; actor?: Actor };
 
 /**
- * SENSOR et MCP : clés d'API, l'une écrit des événements, l'autre laisse un agent lire.
+ * SENSOR, MCP et RUNNER : clés d'API. La première écrit des événements, la deuxième laisse un agent lire,
+ * la troisième reçoit les missions.
  * READER et OPERATOR : comptes, l'opérateur peut aussi décider.
  */
 export type Access = KeyAccess | 'READER' | 'OPERATOR';
