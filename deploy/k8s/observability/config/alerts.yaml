@@ -1,0 +1,38 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: boite-noire
+    folder: Boîte noire
+    interval: 10s
+    rules:
+      - uid: outil-arrete
+        title: L’outil ne répond plus
+        condition: seuil
+        for: 20s
+        noDataState: Alerting
+        execErrState: Alerting
+        annotations: { summary: "Aucune bonne réponse de /health. Les agents continuent sans être enregistrés." }
+        data:
+          - refId: mesure
+            relativeTimeRange: { from: 60, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: mesure, instant: true, expr: 'max(httpcheck_status{http_status_class="2xx"}) or vector(0)' }
+          - refId: seuil
+            datasourceUid: __expr__
+            model: { refId: seuil, type: threshold, expression: mesure, conditions: [{ evaluator: { type: lt, params: [1] } }] }
+      # 15 s, et non une minute : sans réponse, la question d'un agent surveillé expire après 55 s.
+      - uid: agent-en-attente
+        title: Un agent attend ta réponse
+        condition: seuil
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        annotations: { summary: "Une question est ouverte depuis plus de 15 secondes." }
+        data:
+          - refId: mesure
+            relativeTimeRange: { from: 60, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: mesure, instant: true, expr: 'max(blackbox_approval_oldest_wait_s) and on() (max(httpcheck_status{http_status_class="2xx"}) == 1)' }
+          - refId: seuil
+            datasourceUid: __expr__
+            model: { refId: seuil, type: threshold, expression: mesure, conditions: [{ evaluator: { type: gt, params: [15] } }] }

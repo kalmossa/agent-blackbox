@@ -8,5 +8,6 @@ configMapGenerator:
   - { name: prometheus, files: [prometheus.yml=config/prometheus.yaml] }
   - { name: tempo, files: [tempo.yaml=config/tempo.yaml] }
   - { name: grafana-datasources, files: [config/datasources.yaml] }
+  - { name: grafana-alerting, files: [config/alerts.yaml] }
   - { name: grafana-providers, files: [config/providers.yaml] }
   - { name: grafana-dashboards, files: [config/blackbox.json] }

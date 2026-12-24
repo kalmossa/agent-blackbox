@@ -2,13 +2,19 @@ receivers:
   otlp: { protocols: { http: { endpoint: 0.0.0.0:4318 } } }
   statsd:
     endpoint: 0.0.0.0:8125
-    aggregation_interval: 10s
+    aggregation_interval: 5s
     is_monotonic_counter: true
     timer_histogram_mapping:
       - { statsd_type: distribution, observer_type: histogram, histogram: { max_size: 100 } }
+  # Demande à l'outil s'il va bien, comme le ferait une personne.
+  http_check:
+    collection_interval: 10s
+    targets: [{ method: GET, endpoint: "http://api.blackbox.svc.cluster.local/health" }]
 processors:
+  # Un redémarrage de l'API continue les mêmes courbes au lieu d'en ouvrir de nouvelles.
+  attributes: { actions: [{ key: container.id, action: delete }] }
   # Additionne les envois. Sans elle, une pause entre deux envois remettrait le compteur à zéro.
-  deltatocumulative: { max_stale: 24h }
+  delta_to_cumulative: { max_stale: 24h }
 connectors:
   # Tire des traces le nombre d'appels, les erreurs et les durées.
   span_metrics:
@@ -17,7 +23,10 @@ connectors:
 exporters:
   otlp_grpc: { endpoint: "tempo:4317", tls: { insecure: true } }
   prometheus: { endpoint: 0.0.0.0:8889, metric_expiration: 24h }
+  # Une réponse vieille de plus de 30 s ne prouve plus que l'outil est en ligne.
+  prometheus/health: { endpoint: 0.0.0.0:8890, metric_expiration: 30s }
 service:
   pipelines:
     traces: { receivers: [otlp], exporters: [otlp_grpc, span_metrics] }
-    metrics: { receivers: [statsd, span_metrics], processors: [deltatocumulative], exporters: [prometheus] }
+    metrics: { receivers: [statsd, span_metrics], processors: [attributes, delta_to_cumulative], exporters: [prometheus] }
+    metrics/health: { receivers: [http_check], exporters: [prometheus/health] }

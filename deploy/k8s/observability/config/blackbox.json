@@ -13,6 +13,148 @@
  },
  "panels": [
   {
+   "id": 10,
+   "type": "stat",
+   "title": "L’outil",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(httpcheck_status{http_status_class=\"2xx\"}) or vector(0)",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Arrêté",
+         "color": "red"
+        },
+        "1": {
+         "text": "En ligne",
+         "color": "green"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "Réponse de /health, demandée toutes les 10 secondes."
+  },
+  {
+   "id": 11,
+   "type": "stat",
+   "title": "Question ouverte",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 4,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(blackbox_approval_oldest_wait_s)",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "min": 0,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 15
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none"
+   },
+   "description": "Âge de la plus vieille question sans réponse."
+  },
+  {
+   "id": 12,
+   "type": "alertlist",
+   "title": "Alertes en cours",
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 4
+   },
+   "options": {
+    "viewMode": "list",
+    "groupMode": "default",
+    "maxItems": 10,
+    "sortOrder": 1,
+    "alertInstanceLabelFilter": "",
+    "stateFilter": {
+     "firing": true,
+     "pending": true,
+     "noData": false,
+     "normal": false,
+     "error": true
+    }
+   }
+  },
+  {
    "id": 1,
    "type": "stat",
    "title": "Événements reçus",
@@ -21,9 +163,9 @@
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 0,
+    "x": 8,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "targets": [
@@ -68,9 +210,9 @@
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 6,
+    "x": 12,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "targets": [
@@ -116,9 +258,9 @@
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 12,
+    "x": 16,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "targets": [
@@ -163,9 +305,9 @@
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 18,
+    "x": 20,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "targets": [
@@ -211,7 +353,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 4,
+    "y": 8,
     "w": 12,
     "h": 8
    },
@@ -253,7 +395,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 4,
+    "y": 8,
     "w": 12,
     "h": 8
    },
@@ -296,14 +438,14 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 12,
+    "y": 16,
     "w": 12,
     "h": 8
    },
    "targets": [
     {
      "refId": "G",
-     "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_span_metrics_duration_milliseconds_bucket{span_name!=\"HealthController.health\", span_name=~\".*Controller\\\\..*\"}[2m])))",
+     "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_span_metrics_duration_milliseconds_bucket{span_name!~\"HealthController.health|ApprovalsController.decide\", span_name=~\".*Controller\\\\..*\"}[2m])))",
      "legendFormat": "{{span_name}}",
      "datasource": {
       "type": "prometheus",
@@ -326,7 +468,8 @@
     "tooltip": {
      "mode": "multi"
     }
-   }
+   },
+   "description": "Sans les questions posées à une personne : leur durée dépend d’elle, pas de l’outil."
   },
   {
    "id": 8,
@@ -338,7 +481,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 12,
+    "y": 16,
     "w": 12,
     "h": 8
    },
@@ -398,7 +541,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 20,
+    "y": 24,
     "w": 24,
     "h": 9
    },

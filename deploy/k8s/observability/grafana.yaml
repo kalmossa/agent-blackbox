@@ -41,12 +41,14 @@ spec:
           volumeMounts:
             - { name: datasources, mountPath: /etc/grafana/provisioning/datasources }
             - { name: providers, mountPath: /etc/grafana/provisioning/dashboards }
+            - { name: alerting, mountPath: /etc/grafana/provisioning/alerting }
             - { name: dashboards, mountPath: /var/lib/dashboards }
             - { name: data, mountPath: /var/lib/grafana }
             - { name: tmp, mountPath: /tmp }
       volumes:
         - { name: datasources, configMap: { name: grafana-datasources } }
         - { name: providers, configMap: { name: grafana-providers } }
+        - { name: alerting, configMap: { name: grafana-alerting } }
         - { name: dashboards, configMap: { name: grafana-dashboards } }
         - { name: data, emptyDir: {} }
         - { name: tmp, emptyDir: {} }

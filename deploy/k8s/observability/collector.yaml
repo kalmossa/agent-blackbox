@@ -4,7 +4,7 @@ metadata: { name: collector }
 spec:
   clusterIP: None # adresse directe : l’API retrouve le collecteur après un redémarrage
   selector: { app: collector }
-  ports: [{ name: traces, port: 4318 }, { name: mesures, port: 8125, protocol: UDP }, { name: prometheus, port: 8889 }]
+  ports: [{ name: traces, port: 4318 }, { name: mesures, port: 8125, protocol: UDP }, { name: prometheus, port: 8889 }, { name: sante, port: 8890 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
