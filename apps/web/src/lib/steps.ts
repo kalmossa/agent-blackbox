@@ -34,8 +34,13 @@ const TOOL_LANES: Record<string, number> = {
   Bash: 1, PowerShell: 1, Edit: 2, Write: 2, MultiEdit: 2, NotebookEdit: 2, Read: 3, Grep: 3, Glob: 3,
 };
 
-/** `mcp__Claude_Browser__navigate` se lit mieux « navigate ». */
-const toolName = (tool: string | null) => tool?.split('__').at(-1) || 'Outil';
+const TOOL_LABELS: Record<string, string> = {
+  Bash: 'Commande', PowerShell: 'Commande', Edit: 'Modifie', MultiEdit: 'Modifie', NotebookEdit: 'Modifie', Write: 'Écrit',
+  Read: 'Lit', Grep: 'Cherche', Glob: 'Liste',
+};
+
+/** Un nom courant pour les outils connus ; sinon `mcp__Claude_Browser__navigate` se lit mieux « navigate ». */
+const toolName = (tool: string | null) => TOOL_LABELS[tool ?? ''] ?? (tool?.split('__').at(-1) || 'Outil');
 
 export function toSteps(events: AgentEvent[]): Step[] {
   const steps: Step[] = [];
@@ -66,7 +71,7 @@ export function toSteps(events: AgentEvent[]): Step[] {
       type: event.type,
       tool: event.tool,
       label: isTool ? toolName(event.tool) : (LABELS[event.type] ?? event.type),
-      summary: event.summary,
+      summary: event.summary || (event.tool === 'Glob' ? 'les fichiers du projet' : ''),
       at: event.occurredAt,
       lane: isTool ? (TOOL_LANES[event.tool ?? ''] ?? 4) : 0,
       state: event.type === 'tool_error' ? 'error' : event.type === 'tool_request' ? 'running' : 'info',

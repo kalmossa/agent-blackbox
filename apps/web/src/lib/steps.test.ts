@@ -33,7 +33,7 @@ describe('toSteps', () => {
   });
 
   it('garde un résultat dont la demande manque', () => {
-    expect(toSteps([bash('tool_error')])).toMatchObject([{ state: 'error', label: 'Bash' }]);
+    expect(toSteps([bash('tool_error')])).toMatchObject([{ state: 'error', label: 'Commande' }]);
   });
 });
 
