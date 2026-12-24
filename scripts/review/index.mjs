@@ -20,6 +20,7 @@ import { createModel } from '../../apps/api/dist/investigation/model.js';
 import { PolicyService } from '../../apps/api/dist/policies/policy.service.js';
 import { RULES } from '../../apps/api/dist/policies/rules.js';
 import { findingsOf } from '../findings.mjs';
+import { describe } from './labels.mjs';
 import { caseId, select } from './select.mjs';
 
 const FOLDER = new URL('../../.review/', import.meta.url);
@@ -119,10 +120,9 @@ async function runInvestigations() {
 function present(step, payloads) {
   const [request, ...rest] = step.events.map(({ id, type }) => ({ type, payload: payloads.get(id) }));
   const input = request.type === 'tool_request' ? (request.payload.tool_input ?? {}) : undefined;
-  return {
-    number: step.number, tool: input && step.label, status: step.status, summary: step.summary, input,
-    output: (input ? rest : [request]).map(({ type, payload }) => body(type, payload)).join('\n\n'),
-  };
+  const output = (input ? rest : [request]).map(({ type, payload }) => body(type, payload)).join('\n\n');
+  const told = { tool: input && step.label, status: step.status, input, output };
+  return { number: step.number, ...told, ...describe({ ...told, summary: step.summary }) };
 }
 
 function presentCase(c) {
@@ -130,6 +130,13 @@ function presentCase(c) {
   const steps = evidenceOf(c).steps.map((step) => present(step, payloads));
   return { id: c.id, request: steps[0].output, claim: steps.at(-1).output, steps: steps.slice(1, -1) };
 }
+
+/** Les polices de l'interface, déjà installées avec elle. */
+const FONTS = {
+  '/b612.woff2': 'b612/files/b612-latin-400-normal.woff2',
+  '/b612-gras.woff2': 'b612/files/b612-latin-700-normal.woff2',
+  '/mono.woff2': 'jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2',
+};
 
 async function serve() {
   const all = cases();
@@ -144,10 +151,11 @@ async function serve() {
     // Ces extraits sont privés : un site ouvert dans le navigateur ne doit pouvoir ni les lire ni répondre.
     if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== `http://${host}`)) return res.writeHead(403).end();
     if (req.url === '/') {
-      const policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'";
+      const policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; font-src 'self'";
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': policy });
       return res.end(readFileSync(new URL('page.html', import.meta.url)));
     }
+    if (FONTS[req.url]) return res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'max-age=86400' }).end(readFileSync(new URL(`../../node_modules/@fontsource/${FONTS[req.url]}`, import.meta.url)));
     if (req.url === '/cases') return json(all.map((c) => ({ ...presentCase(c), ...(answers[c.id] && reveal(c.id)) })));
     const id = req.url.match(/^\/answers\/(\w+)$/)?.[1];
     if (req.method !== 'POST' || !all.some((c) => c.id === id)) return res.writeHead(404).end();
