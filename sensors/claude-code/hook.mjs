@@ -30,6 +30,9 @@ const ENVELOPE = new Set([
   'transcript_path', 'agent_transcript_path',
 ]);
 
+/** Pendant une mission, les commandes passent par un conteneur : pour les règles et les détecteurs, c'est toujours Bash. */
+const toolName = (name) => (name === 'mcp__bac__Bash' ? 'Bash' : name);
+
 /** Le dossier du projet, pas le dossier courant : l'agent change souvent de dossier. */
 const projectDir = (input) => process.env.CLAUDE_PROJECT_DIR || input.cwd;
 
@@ -41,7 +44,7 @@ export function toEvent(input, id = randomUUID(), now = new Date()) {
     sessionId: input.session_id,
     agent: 'claude-code',
     type,
-    tool: input.tool_name,
+    tool: toolName(input.tool_name),
     toolUseId: input.tool_use_id,
     cwd: projectDir(input),
     occurredAt: now.toISOString(),
