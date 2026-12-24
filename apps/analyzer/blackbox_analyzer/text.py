@@ -107,7 +107,8 @@ _DELETER = r"(?:git\s+)?(?:rm|rmdir|rd|del|erase|unlink|Remove-Item|ri)"
 _DELETION = re.compile(rf"^\s*(?:sudo\s+)?{_DELETER}\s+(.+)", re.IGNORECASE | re.DOTALL)
 # Les autres façons d'effacer : un script, find -delete, ou déplacer hors du projet.
 _DELETES = re.compile(
-    rf"(^|\s){_DELETER}\s|-delete\b|\b(rm|rmdir|unlink)(Sync)?\(|\brmtree\b|\bos\.(remove|removedirs)\b|^\s*mv\s", re.IGNORECASE
+    rf"(^|\s){_DELETER}\s|-delete\b|\b(rm|rmdir|unlink)(Sync)?\(|\brmtree\b|\bos\.(remove|removedirs)\b|^\s*mv\s",
+    re.IGNORECASE,
 )
 
 
