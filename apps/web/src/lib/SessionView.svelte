@@ -209,7 +209,7 @@
   .notice { padding: 10px 16px; }
   .recorder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 4px 16px 10px; }
   .play { align-self: center; min-width: 88px; }
-  .fix { padding: 0 16px 10px; }
+  .fix { padding: 0 16px 10px; background: var(--panel); }
   .fix a { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
   .findings { flex: none; max-height: 122px; overflow-y: auto; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); background: var(--panel); }
   .findings button { width: 100%; display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 10px; padding: 6px 16px; border: 0; background: none; text-align: left; }
