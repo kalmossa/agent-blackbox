@@ -30,6 +30,7 @@ let model: FakeModel;
 type Role = 'SENSOR' | 'READER' | 'OPERATOR';
 const PASSWORD = 'mot-de-passe-de-test';
 const keyOf = (tenant: string) => `cle-${tenant}`;
+const runnerKeyOf = (tenant: string) => `cle-executeur-${tenant}`;
 const mcpKeyOf = (tenant: string) => `cle-mcp-${tenant}`;
 const nameOf = (tenant: string, role: Role) => `${role}-${tenant}`.toLowerCase();
 const cookies = new Map<string, string>();
@@ -100,6 +101,8 @@ beforeAll(async () => {
     prisma.session.deleteMany(),
     prisma.finding.deleteMany(),
     prisma.investigation.deleteMany(),
+    prisma.mission.deleteMany(),
+    prisma.runner.deleteMany(),
     prisma.approval.deleteMany(),
     prisma.policySetting.deleteMany(),
     prisma.login.deleteMany(),
@@ -113,6 +116,7 @@ beforeAll(async () => {
     data: tenants.flatMap((tenantId) => [
       { tenantId, hash: hashToken(keyOf(tenantId)) },
       { tenantId, hash: hashToken(mcpKeyOf(tenantId)), access: 'MCP' as const, name: 'agent' },
+      { tenantId, hash: hashToken(runnerKeyOf(tenantId)), access: 'RUNNER' as const, name: 'exécuteur' },
     ]),
   });
   for (const tenant of tenants) {
@@ -614,6 +618,126 @@ describe('serveur MCP', () => {
     expect(await status('/v1/approvals/x', bearer)).toBe(403);
     expect(await status('/v1/sessions', bearer, 'GET')).toBe(403);
     expect(await status('/mcp', bearer, 'GET')).toBe(404);
+  });
+});
+
+describe('missions', () => {
+  type Mission = { id: string; status: string; note: string | null; answer: string | null; hasCopy: boolean; parentId: string | null };
+  type Job = { job: { kind: string; mission: Mission; previous?: { id: string; answer: string | null }[] } | null; stop: boolean };
+  const agent = { id: 'agent-local', name: 'Agent local', about: 'Tourne ici.', ready: true };
+  const asRunner = async <T>(path: string, body: object, tenant: string = tenants[0]) => {
+    const res = await fetch(`${url}/v1/runner/${path}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': runnerKeyOf(tenant) }, body: JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as T };
+  };
+  const sync = async (over: object = {}, tenant?: string) =>
+    (await asRunner<Job>('sync', { name: 'pc', agents: [agent], projects: [{ name: 'boutique', check: 'npm test' }], current: null, ...over }, tenant)).body;
+  const wanted = { runner: 'pc', agent: 'agent-local', project: 'boutique', instruction: 'Corrige le test qui échoue' };
+  const act = async (path: string, body: object = {}, role: Role = 'OPERATOR', tenant: string = tenants[0]) => {
+    const res = await call(`/v1/missions${path}`, tenant, role, body);
+    return { status: res.status, body: (await res.json()) as Mission };
+  };
+  const finish = (id: string, over: object = {}) => asRunner<Mission>(`missions/${id}`, { status: 'REVIEW', answer: 'Fait.', diff: '+ok', files: [], hasCopy: true, ...over });
+  /** Confie une mission et la fait prendre par l'exécuteur. */
+  const running = async () => {
+    await sync();
+    const { body } = await act('', wanted);
+    expect((await sync()).job?.mission.id).toBe(body.id);
+    return body.id;
+  };
+
+  it('va de la demande à la décision, une seule fois chacune', async () => {
+    await sync();
+    const { status, body } = await act('', wanted);
+    expect([status, body.status]).toEqual([201, 'QUEUED']);
+    const [a, b] = await Promise.all([sync(), sync()]);
+    expect([a, b].filter((r) => r.job?.mission.id === body.id)).toHaveLength(1);
+    await sync({ current: body.id });
+    expect((await finish(body.id, { diff: `+API_KEY=${'x'.repeat(30)}\n${'+ligne\n'.repeat(3000)}` })).body.status).toBe('REVIEW');
+    const { diff } = await json<{ diff: string }>(`/v1/missions/${body.id}/diff`);
+    expect(diff).toContain('[MASQUÉ]');
+    expect(diff.length).toBeGreaterThan(20_000); // un long diff reste entier
+    const clicks = await Promise.all([act(`/${body.id}/keep`), act(`/${body.id}/keep`)]);
+    expect(clicks.map((c) => c.status).sort()).toEqual([200, 409]);
+    expect((await sync()).job).toMatchObject({ kind: 'keep', mission: { id: body.id } });
+    expect((await asRunner<Mission>(`missions/${body.id}`, { status: 'KEPT', note: 'Ajouté.', hasCopy: false })).body).toMatchObject({ status: 'KEPT', note: 'Ajouté.' });
+    expect((await sync()).job).toBeNull();
+    const audit = await json<{ action: string; detail: string }[]>('/v1/audit');
+    expect(audit.filter((e) => e.action === 'mission').map((e) => e.detail.split(' : ')[0])).toEqual(['Gardée', 'Confiée']);
+  });
+
+  it('jette un travail, et fait supprimer la copie une fois', async () => {
+    const id = await running();
+    await finish(id);
+    expect((await act(`/${id}/discard`)).body.status).toBe('DISCARDED');
+    expect((await sync()).job).toMatchObject({ kind: 'discard', mission: { id } });
+    await asRunner(`missions/${id}`, { status: 'DISCARDED', hasCopy: false });
+    expect((await sync()).job).toBeNull();
+  });
+
+  it('fait corriger : la suite connaît le travail précédent', async () => {
+    const id = await running();
+    await finish(id);
+    const { body } = await act(`/${id}/continue`, { instruction: 'Il manque un test' });
+    expect(body.parentId).toBe(id);
+    expect((await act(`/${id}/keep`)).status).toBe(409);
+    expect((await sync()).job).toMatchObject({ mission: { id: body.id }, previous: [{ id, answer: 'Fait.', hasCopy: true }] });
+    await finish(body.id);
+    await act(`/${body.id}/discard`);
+    await sync();
+    await asRunner(`missions/${body.id}`, { status: 'DISCARDED', hasCopy: false });
+  });
+
+  it('arrête une mission en cours, et signale celle qu’une panne a coupée', async () => {
+    const id = await running();
+    expect((await sync({ current: id })).stop).toBe(false);
+    await act(`/${id}/stop`);
+    expect((await sync({ current: id })).stop).toBe(true);
+    expect((await finish(id, { status: 'STOPPED', note: 'Arrêtée.' })).body.status).toBe('STOPPED');
+    expect((await act(`/${id}/stop`)).status).toBe(409);
+
+    const lost = await running();
+    await sync(); // l'exécuteur a redémarré : il ne travaille plus sur rien
+    const missions = await json<Mission[]>('/v1/missions');
+    expect(missions.find((m) => m.id === lost)).toMatchObject({ status: 'FAILED', note: expect.stringContaining('s’est arrêté') });
+  });
+
+  it('refuse ce que l’exécuteur n’a pas déclaré', async () => {
+    await sync();
+    expect((await act('', { ...wanted, project: 'autre' })).status).toBe(409);
+    expect((await act('', { ...wanted, agent: 'inconnu' })).status).toBe(409);
+    await sync({ agents: [{ ...agent, ready: false }] });
+    expect((await act('', wanted)).status).toBe(409);
+    await prisma.runner.updateMany({ data: { lastSeenAt: new Date(Date.now() - 60_000) } });
+    expect((await act('', wanted)).status).toBe(409);
+  });
+
+  it('sépare les droits et les équipes', async () => {
+    await sync();
+    expect((await act('', wanted, 'READER')).status).toBe(403);
+    expect((await act('', wanted, 'SENSOR')).status).toBe(403);
+    // Un agent qui lirait la clé de l'exécuteur ne peut ni confier, ni valider.
+    const key = { 'content-type': 'application/json', 'x-api-key': runnerKeyOf(tenants[0]) };
+    for (const path of ['missions', 'missions/x/keep', 'approvals/x', 'events']) {
+      expect((await fetch(`${url}/v1/${path}`, { method: 'POST', headers: key, body: '{}' })).status).toBe(403);
+    }
+    const id = await running();
+    expect((await finish(id)).status).toBe(200);
+    expect((await act(`/${id}/keep`, {}, 'OPERATOR', tenants[1])).status).toBe(409);
+    expect((await call(`/v1/missions/${id}/diff`, tenants[1])).status).toBe(404);
+    expect((await sync({}, tenants[1])).job).toBeNull();
+    expect(await json<Mission[]>('/v1/missions', tenants[1])).toEqual([]);
+  });
+
+  it('fait vérifier l’annonce par l’enquêteur dès que la session est finie', async () => {
+    const id = await running();
+    await post(makeEvent(id, { type: 'prompt', payload: { prompt: 'Corrige' } }));
+    await post(makeEvent(id, { type: 'stop', payload: { last_assistant_message: 'C’est corrigé.' } }));
+    model.script({ status: 400 });
+    await finish(id);
+    await post(makeEvent(id, { type: 'session_end' }));
+    await expect.poll(async () => (await json<{ requestedBy: string }[]>(`/v1/sessions/${id}/investigations`))[0]?.requestedBy, { timeout: 15_000 }).toBe('boîte noire');
   });
 });
 
