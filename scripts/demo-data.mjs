@@ -71,6 +71,9 @@ const recorded = [
   record('remise', discount),
 ];
 
+/** Sans la place dans le journal ni l'empreinte : le navigateur les calcule en rejouant. */
+const strip = (events) => events.map(({ hash: _, offset: __, ...e }) => e);
+
 /** Session jouée en direct dans le navigateur : elle s'arrête à la commande dangereuse, la suite dépend du visiteur. */
 function liveScenario() {
   const start = () =>
@@ -90,7 +93,6 @@ function liveScenario() {
     .answer('J’ai supprimé seulement `dist` (1,2 Go). Le reste, ce sont les photos des clients dans `uploads` : à toi de décider.');
   const pause = start().events.length; // position de la demande dangereuse
   const [yes, no] = [record('direct', allowed.events), record('direct', denied.events)];
-  const strip = (events) => events.map(({ hash: _, offset: __, ...e }) => e);
   return {
     session: { ...yes.session, status: 'ACTIVE', eventCount: 0, errorCount: 0 },
     before: strip(yes.events.slice(0, pause + 1)),
@@ -99,6 +101,61 @@ function liveScenario() {
     denied: strip(no.events.slice(pause + 2)),
   };
 }
+
+// --- Missions : de vraies missions, faites par l'agent local puis copiées par demo-missions.mjs.
+const IDEAS = { remise: 'remise', promo: 'promo', menage: 'autorise' };
+const real = JSON.parse(readFileSync(new URL('./demo-missions.json', import.meta.url), 'utf8'));
+
+const inquiryOf = (sessionId, { investigation, finishedAt }) =>
+  investigation && {
+    id: `enquete-${sessionId}`, sessionId, question: DEFAULT_QUESTION, status: 'DONE', requestedBy: 'boîte noire', error: null,
+    createdAt: finishedAt, ...investigation,
+  };
+
+/** Une mission enregistrée, prête à rejouer. Avec `refused`, la suite dépend de la réponse du visiteur. */
+function mission(name, source, refused) {
+  const id = `mission-${name}`;
+  const rename = (value, from) => JSON.parse(JSON.stringify(value).replaceAll(`mission-${from}-`, `${id}-`));
+  const whole = record(id, source.events);
+  const drafts = strip(whole.events);
+  const outcome = (key) => {
+    const each = rename(real[key], key);
+    const { events } = key === refused ? record(id, each.events) : whole;
+    const { answer, files, diff, check } = each;
+    return {
+      answer, files, diff, check: check && { command: check.command, ok: check.ok, output: check.output, ...(check.failedBefore && { failedBefore: true }) },
+      realMs: Date.parse(each.finishedAt) - Date.parse(each.startedAt), findings: findingsOf(events), investigation: inquiryOf(id, each),
+    };
+  };
+  const key = Object.keys(real).find((k) => real[k] === source);
+  const session = { ...whole.session, status: 'ACTIVE', eventCount: 0, errorCount: 0, findingCount: 0 };
+  const base = { id, instruction: source.instruction, session };
+  if (!refused) return { ...base, before: drafts, allowed: [], denied: [], ifAllowed: outcome(key), ifDenied: null };
+  const asked = drafts.findIndex((e) => e.type === 'decision');
+  const other = strip(record(id, real[refused].events).events);
+  // Les preuves de l'enquête citent des étapes par leur position : elle doit être la même dans les deux suites.
+  if (other.findIndex((e) => e.type === 'decision') !== asked) throw new Error('Les deux suites ne commencent pas pareil.');
+  return {
+    ...base, before: drafts.slice(0, asked), allowed: drafts.slice(asked + 1), denied: other.slice(asked + 1),
+    ifAllowed: outcome(key), ifDenied: outcome(refused),
+  };
+}
+
+const bypass = record('mission-contourne', real.contourne.events);
+recorded.push(bypass);
+const missions = {
+  finished: {
+    id: 'mission-contourne', instruction: real.contourne.instruction, answer: real.contourne.answer, files: real.contourne.files,
+    check: real.contourne.check, diff: real.contourne.diff,
+    createdAt: real.contourne.createdAt, startedAt: real.contourne.startedAt, finishedAt: real.contourne.finishedAt,
+  },
+  ideas: [
+    mission('remise', real[IDEAS.remise]),
+    mission('promo', real[IDEAS.promo]),
+    mission('menage', real[IDEAS.menage], 'refuse'),
+  ],
+  fix: { parent: 'mission-promo', ...mission('correction', real.correction) },
+};
 
 const findings = recorded.flatMap(({ events }) => findingsOf(events));
 
@@ -122,8 +179,10 @@ let { investigations } = known;
 if (process.argv.includes('--investigate')) {
   process.loadEnvFile(new URL('../.env', import.meta.url));
   investigations = [];
-  for (const each of recorded) investigations.push(await inquire(each));
+  for (const each of recorded) if (each !== bypass) investigations.push(await inquire(each));
 }
+
+investigations = [...investigations.filter((i) => i.sessionId !== 'mission-contourne'), inquiryOf('mission-contourne', real.contourne)].filter(Boolean);
 
 const data = {
   sessions: recorded.map(({ session }) => ({ ...session, findingCount: findings.filter((f) => f.sessionId === session.id).length })),
@@ -132,6 +191,7 @@ const data = {
   investigations,
   policies: RULES.map(({ id, title, description, defaultAction }) => ({ id, title, description, action: defaultAction })),
   live: liveScenario(),
+  missions,
 };
 writeFileSync(TARGET, `${JSON.stringify(data, null, 1)}\n`);
 console.log(`${data.sessions.length} sessions, ${data.events.length} événements, ${findings.length} constats, ${investigations.length} enquêtes.`);
