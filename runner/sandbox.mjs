@@ -3,6 +3,7 @@ import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
 const TIMEOUT_MS = 120_000;
+const PULL_TIMEOUT_MS = 10 * 60_000;
 const MAX_OUTPUT = 6_000;
 /** Codes de Docker lui-même, pas de la commande. */
 const DOCKER_FAILED = 125;
@@ -19,7 +20,7 @@ export function shorten(text, max = MAX_OUTPUT) {
 export function dockerArgs({ name, root, image, network }, command) {
   const user = process.getuid ? `${process.getuid()}:${process.getgid()}` : '1000:1000';
   return [
-    'run', '--rm', '--init', '--name', name,
+    'run', '--rm', '--init', '--pull', 'never', '--name', name,
     '--network', network ? 'bridge' : 'none',
     '--memory', '1g', '--cpus', '2', '--pids-limit', '256',
     '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
@@ -29,13 +30,28 @@ export function dockerArgs({ name, root, image, network }, command) {
   ];
 }
 
+const docker = (args, options) => new Promise((resolve, reject) => {
+  execFile('docker', args, { windowsHide: true, ...options }, (error, stdout, stderr) => (error ? reject(Object.assign(error, { stderr })) : resolve(stdout)));
+});
+
+/** À part, avant la commande : sinon le téléchargement se mélange à sa sortie et mange son temps. */
+async function ensureImage(image, signal) {
+  if (await docker(['image', 'inspect', '--format', 'ok', image], { signal }).catch(() => '')) return;
+  await docker(['pull', '--quiet', image], { signal, timeout: PULL_TIMEOUT_MS }).catch((error) => {
+    signal?.throwIfAborted();
+    throw new SandboxError(error.code === 'ENOENT' ? 'Docker est introuvable.' : `L’image Docker « ${image} » n’a pas pu être téléchargée : ${error.stderr.trim().slice(0, 300)}`);
+  });
+}
+
 export class Sandbox {
   constructor({ root, image, signal }) {
     Object.assign(this, { root, image, signal });
   }
 
   /** @returns {Promise<{ ok: boolean, output: string }>} */
-  run(command, { network = false, timeout = TIMEOUT_MS } = {}) {
+  async run(command, { network = false, timeout = TIMEOUT_MS } = {}) {
+    this.signal?.throwIfAborted();
+    await (this.pulled ??= ensureImage(this.image, this.signal));
     const name = `boite-noire-${randomUUID().slice(0, 12)}`;
     const args = dockerArgs({ name, root: this.root, image: this.image, network }, command);
     return new Promise((resolve, reject) => {
