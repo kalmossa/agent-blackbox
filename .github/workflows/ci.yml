@@ -43,6 +43,7 @@ jobs:
       - run: npm run build
       - run: npm run infra:up
       - run: npm run test:integration
+      - run: npm run test:sandbox
       - name: Bout en bout, avec l'analyseur Python
         run: |
           npm run db:migrate && npm run db:seed
