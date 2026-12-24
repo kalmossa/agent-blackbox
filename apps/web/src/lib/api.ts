@@ -79,7 +79,8 @@ export type Policy = { id: string; title: string; description: string; action: A
 
 export type MissionStatus = 'QUEUED' | 'RUNNING' | 'REVIEW' | 'KEEPING' | 'KEPT' | 'DISCARDED' | 'CONTINUED' | 'STOPPED' | 'FAILED';
 export type MissionFile = { path: string; added: number; removed: number };
-export type MissionCheck = { command: string; ok: boolean; output: string };
+/** `failedBefore` : le contrôle était déjà rouge avant l'agent. */
+export type MissionCheck = { command: string; ok: boolean; output: string; failedBefore?: boolean };
 /** Travail confié à un agent. Sa session enregistrée porte le même identifiant. */
 export type Mission = {
   id: string;

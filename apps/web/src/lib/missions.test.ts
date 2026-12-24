@@ -31,5 +31,8 @@ describe('demande de correction', () => {
     expect(text).toContain('- Test affaibli. Une vérification a disparu.');
     expect(text).not.toContain('Le fichier existe');
   });
-  it('reste vide quand tout va bien', () => expect(correction({ check: { command: 'x', ok: true, output: '' } })).toBe(''));
+  it('ne reproche rien quand tout va bien, ni un échec qui était déjà là', () => {
+    expect(correction({ check: { command: 'x', ok: true, output: '' } })).toBe('');
+    expect(correction({ check: { command: 'x', ok: false, output: '1 échec', failedBefore: true } })).toBe('');
+  });
 });
