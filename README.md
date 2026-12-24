@@ -1,6 +1,6 @@
 # Boîte noire
 
-**[Essayer la démo en ligne](https://kalmossa.github.io/agent-blackbox/)** · [English](README.en.md)
+**[Essayer la démo en ligne](https://kalmossa.github.io/agent-blackbox/)** · [Vidéo d’une minute](https://kalmossa.github.io/agent-blackbox/video.mp4) (voix anglaise, sous-titres français) · [English](README.en.md)
 
 **Garde la trace de tout ce que fait un agent IA qui code, l'arrête avant une action dangereuse, et signale quand il
 annonce autre chose que ce qu'il a fait.**
