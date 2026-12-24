@@ -1,6 +1,8 @@
 # Black box for AI agents
 
-**[Try the live demo](https://kalmossa.github.io/agent-blackbox/)** (in French) · [One-minute video](https://kalmossa.github.io/agent-blackbox/video.mp4) (English voice) · [Version française](README.md)
+[![Tests](https://github.com/kalmossa/agent-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/kalmossa/agent-blackbox/actions/workflows/ci.yml)
+
+### [▶ Try the live demo](https://kalmossa.github.io/agent-blackbox/) (in French) · [One-minute video](https://kalmossa.github.io/agent-blackbox/video.mp4) · [Version française](README.md)
 
 **Records everything an AI agent does, stops it before a dangerous action, and flags when what it says does not match what
 it did.**
@@ -64,7 +66,7 @@ flowchart LR
 
 Read these with care: the detectors were tuned on those same sessions, and I wrote the fictional ones myself. The false alarm
 of the investigator came from a prompt injection. Method and limits are in the
-[French README](README.md#les-détecteurs-sont-ils-fiables-).
+[French documentation](docs/detecteurs.md).
 
 ## Run it
 
