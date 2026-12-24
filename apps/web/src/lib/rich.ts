@@ -8,7 +8,7 @@ function inline(text: string): Inline[] {
   let at = 0;
   for (const match of text.matchAll(INLINE)) {
     if (match.index > at) parts.push({ kind: 'text', text: text.slice(at, match.index) });
-    parts.push(match[1] ? { kind: 'bold', text: match[1] } : { kind: 'code', text: match[2]! });
+    parts.push(match[1] ? { kind: 'bold', text: match[1].replaceAll('`', '') } : { kind: 'code', text: match[2]! });
     at = match.index + match[0].length;
   }
   if (at < text.length) parts.push({ kind: 'text', text: text.slice(at) });

@@ -2,7 +2,7 @@
   import { type EventContent, type Finding, getEvent } from './api';
   import { diff } from './diff';
   import { duration, time } from './format';
-  import { rich } from './rich';
+  import Rich from './Rich.svelte';
   import { store } from './state.svelte';
   import type { Step } from './steps';
 
@@ -124,13 +124,7 @@
         {@render block(output)}
       {/if}
     {:else if said}
-      {#each rich(said) as block, i (i)}
-        {#if block.kind === 'code'}
-          <pre>{block.text}</pre>
-        {:else}
-          <p class="said">{#each block.parts as part, j (j)}{#if part.kind === 'bold'}<strong>{part.text}</strong>{:else if part.kind === 'code'}<code>{part.text}</code>{:else}{part.text}{/if}{/each}</p>
-        {/if}
-      {/each}
+      <Rich text={said} />
     {:else}
       {@render block(text(request.payload))}
     {/if}
@@ -158,7 +152,6 @@
   dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0 0 10px; }
   dt { color: var(--muted); }
   dd { margin: 0; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .said code { padding: 1px 4px; background: var(--raised); border-radius: 3px; font: 0.9em var(--mono); }
   .said { max-width: 68ch; margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .hash { margin-top: 16px; font: 11.5px/1.5 var(--mono); color: var(--muted); }
   @media (max-width: 899px) { section { border-left: 0; border-top: 1px solid var(--line); } }
