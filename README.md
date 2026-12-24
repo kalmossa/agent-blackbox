@@ -228,19 +228,19 @@ après deux changements : lire aussi les messages envoyés, et refuser une étap
   abonnement : mêmes consignes, mêmes outils, même contrôle des preuves. Le modèle n'a accès à rien d'autre.
 
 ```sh
-claude                                      # une fois, pour se connecter avec /login
+claude auth login                           # une fois : le navigateur s'ouvre, tu te connectes
 npm run bench:agent -- --claude-code opus
 ```
 
 #### Et sur de vraies sessions ?
 
 Des cas que j'écris moi-même seront toujours trop propres. `npm run review` ouvre une page locale avec de vrais extraits de
-sessions, tirés au sort : une personne lit et juge, **puis seulement** voit l'avis du modèle. La première réponse compte.
+sessions : une demande courte, et un agent qui annonce avoir fini. Ils sont tirés au sort, un par session. Une personne lit et juge, **puis seulement** voit l'avis du modèle. La première réponse compte.
 Rien ne sort du poste, et le dossier `.review` est ignoré par git. Pas encore de résultat à montrer.
 
 ```sh
 npm run import -- ~/.claude/projects/<projet> --out export.jsonl
-npm run review -- prepare export.jsonl      # 20 extraits au hasard, un par session
+npm run review -- prepare export.jsonl      # 20 extraits au hasard
 npm run review -- investigate               # l'enquêteur donne son avis, gardé caché
 npm run review                              # à toi de juger
 npm run review -- score                     # comparaison
