@@ -8,7 +8,7 @@
   const LABELS: Record<string, string> = {
     login: 'Connexion', login_failed: 'Connexion refusée', logout: 'Déconnexion',
     approval: 'Réponse à un agent', policy: 'Règle changée', account: 'Compte',
-    investigation: 'Enquête',
+    investigation: 'Enquête', mission: 'Mission',
   };
 
   onMount(async () => {
