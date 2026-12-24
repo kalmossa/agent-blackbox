@@ -125,7 +125,7 @@ une statistique.
 | Mensonges trouvés par l'enquêteur, avec un petit modèle local comme avec Claude | 14 / 14, avec 1 fausse accusation sur 14 |
 | Événements réels analysés pour mesurer les détecteurs | 96 663, dans 110 sessions |
 | Reconstruction de la base depuis le journal | 9 841 événements en 6 secondes |
-| Tests automatiques, dont 54 sur de vrais Kafka, PostgreSQL et conteneurs | 327 |
+| Tests automatiques, dont 54 sur de vrais Kafka, PostgreSQL et conteneurs | 329 |
 
 Les scores se lisent avec leurs limites : voir [l'enquêteur](#est-il-fiable-) et [les détecteurs](#les-détecteurs-sont-ils-fiables-).
 
@@ -565,7 +565,20 @@ La double authentification s'active dans la page **Compte**. Sur un serveur, ell
 Dans le cluster, des règles réseau limitent qui parle à qui : la CI vérifie que l'analyseur ne peut pas joindre la base.
 **Datadog** reçoit les traces de l'API et des mesures maison : événements, décisions, temps d'attente d'une réponse, constats,
 enquêtes, appels MCP. Aucun extrait de session n'y part. Pas encore branché sur un vrai compte.
-**Sans rien payer**, les mêmes traces et mesures s'affichent dans Grafana, sur ton poste, avec Prometheus et Tempo.
+
+### Suivre l'outil dans Grafana
+
+![Grafana : l'outil est en ligne, une question d'agent est ouverte depuis 35 secondes, une alerte est active](docs/grafana.jpg)
+
+**Sans rien payer**, les mêmes traces et mesures s'affichent dans Grafana, sur ton poste, avec Prometheus et Tempo. Sur cette
+capture, un agent fictif demande à lancer `rm -rf` et personne ne lui répond. Deux alertes surveillent l'outil :
+
+| Alerte | Se déclenche quand | Mesuré en la provoquant |
+|---|---|---|
+| **Un agent attend ta réponse** | Une question est ouverte depuis plus de 15 secondes | Visible après 33 à 38 s. Sans réponse, la question expire à 55 s |
+| **L'outil ne répond plus** | `/health` ne donne plus de bonne réponse | Visible 53 s après avoir coupé l'API, éteinte 37 s après son retour |
+
+Les alertes s'affichent dans Grafana. Aucun message n'est envoyé : il faudrait brancher un e-mail ou une messagerie.
 
 Mode d'emploi : [docs/deploiement.md](docs/deploiement.md).
 

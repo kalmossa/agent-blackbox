@@ -164,13 +164,14 @@ npm run demo         # three fictional sessions, in another terminal
 
 ## Tests
 
-327 automated tests, 54 of them on real Kafka, PostgreSQL and containers. On every push, CI also runs the whole path from sensor to
+329 automated tests, 54 of them on real Kafka, PostgreSQL and containers. On every push, CI also runs the whole path from sensor to
 finding, then does it again in a throwaway Kubernetes cluster.
 
 ## Known limits
 
 - The GKE deployment has only run on a throwaway Kubernetes cluster in CI and on a local one, never on a real Google Cloud
-  project. The local one (`npm run k8s:local up`) comes with Grafana, for free.
+  project. The local one (`npm run k8s:local up`) comes with Grafana, for free, and two alerts: an agent is waiting for an
+  answer, or the tool is down. They show in Grafana only, no message is sent.
 - One mission at a time per computer. Passing tests do not prove the work is right: read the changes.
 - Rules only block Claude Code and agents on a mission. An agent followed through OpenTelemetry is recorded, not stopped.
 - An agent with full rights on the machine can disable the sensor. The real answer is to host the black box elsewhere.

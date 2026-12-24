@@ -35,11 +35,15 @@ flowchart LR
   A[API] -->|traces et mesures| C[Collecteur OpenTelemetry]
   C -->|traces| T[Tempo]
   P[Prometheus] -->|lit les mesures| C
+  C -->|es-tu en ligne ?| A
   G[Grafana] --> T & P
 ```
 
 Le code ne change pas : la bibliothèque Datadog envoie ses traces au format OpenTelemetry et ses mesures en UDP, que le
 collecteur sait lire. Les données sont séparées de l'outil lancé avec `npm start`.
+
+Deux alertes sont réglées dans `deploy/k8s/observability/config/alerts.yaml` : un agent attend une réponse, l'outil ne répond
+plus. Elles s'affichent dans Grafana, sans envoyer de message.
 
 **Limites** : ça tourne tant que ton poste est allumé, sur une seule machine. Ce n'est ni GKE, ni Datadog.
 
@@ -138,7 +142,7 @@ Avec `compose.prod.yml`, les mêmes variables se mettent dans `.env`. Pour un mo
 
 ## Datadog
 
-L'API envoie des traces (HTTP, PostgreSQL, Kafka) et quatre chiffres : événements reçus, décisions, constats, et temps
+L'API envoie des traces (HTTP, PostgreSQL, Kafka) et des chiffres : événements reçus, décisions, constats, temps
 d'attente d'une personne. Ni commande, ni contenu de session : seulement des durées, des types et des identifiants.
 
 1. Installe l'agent Datadog dans le cluster, avec sa clé.
