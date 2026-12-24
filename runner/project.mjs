@@ -10,7 +10,7 @@ const USAGE = `Usage : npm run project -- add <dossier>    les agents pourront t
           --image node:24-slim      image Docker où tournent les commandes
         npm run project -- remove <nom>     ne supprime aucun fichier
         npm run project -- list
-        npm run project -- example          installe le petit projet d’exemple`;
+        npm run project -- example          installe le petit projet d’exemple, ou le remet à zéro`;
 
 const { values, positionals: [command, target] } = parseArgs({
   allowPositionals: true,
